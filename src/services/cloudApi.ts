@@ -27,12 +27,13 @@ export async function authenticateCloudAdmin(email: string, password: string) {
   return { error: navigator.onLine ? TA.cloud.serviceUnavailable : TA.cloud.networkRequired };
 }
 
-export async function listAdminCloudOrders(): Promise<DbResult<CateringOrder[]>> {
+export async function listAdminCloudOrders(): Promise<DbResult<CateringOrder[]> & { sessionExpired?: boolean }> {
   try {
     const orders: CateringOrder[] = [];
     let cursor: string | null = null;
     do {
       const response = await cloudRequest('admin-orders', {}, cursor ? { after: cursor } : undefined);
+      if (response.status === 401) return { ok: false, sessionExpired: true };
       if (!response.ok) return { ok: false };
       const page: { orders: CateringOrder[]; next: string | null } = await response.json();
       orders.push(...page.orders);

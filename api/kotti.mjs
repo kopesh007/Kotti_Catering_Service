@@ -58,7 +58,8 @@ export default {
       if (action === 'order' && method === 'POST') {
         if (!(await allowAttempt(request, 'orders', 45, 60))) return apiResponse(429);
         const result = await submitOrder(await jsonBody(request, 64_000));
-        return apiResponse(result.status, result.order ? { ok: true, data: result.order } : undefined);
+        return apiResponse(result.status, result.order ? { ok: true, data: result.order } :
+          result.errorCode ? { ok: false, errorCode: result.errorCode } : undefined);
       }
       if (action === 'order-detail' && method === 'POST') {
         if (!(await allowAttempt(request, 'order-detail', 90, 60))) return apiResponse(429);
@@ -73,7 +74,8 @@ export default {
         if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) return apiResponse(415);
         const body = await cappedRequest(request, 3_050_000);
         if (!body) return apiResponse(413);
-        const form = await body.formData();
+        const form = await body.formData().catch(() => null);
+        if (!form) return apiResponse(400);
         const command = form.get('command');
         const photo = form.get('photo');
         if (typeof command !== 'string' || command.length > 32_000 ||

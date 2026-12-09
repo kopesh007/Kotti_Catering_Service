@@ -74,10 +74,12 @@ export class OrderRepository {
     expectedUpdatedAt?: string,
   ): Promise<DbResult<CateringOrder>> {
     if (expectedUpdatedAt !== undefined) {
-      const currentResult = await this.getOrderById(order.id);
-      if (!currentResult.ok) return { ok: false, errorCode: currentResult.errorCode, errorMessage: currentResult.errorMessage };
-      if (currentResult.data?.updatedAt !== expectedUpdatedAt) {
-        return { ok: false, errorCode: 'CONFLICT', errorMessage: TA.home.orderChanged };
+      if (!this.cloudOrders) {
+        const currentResult = await this.getOrderById(order.id);
+        if (!currentResult.ok) return { ok: false, errorCode: currentResult.errorCode, errorMessage: currentResult.errorMessage };
+        if (currentResult.data?.updatedAt !== expectedUpdatedAt) {
+          return { ok: false, errorCode: 'CONFLICT', errorMessage: TA.home.orderChanged };
+        }
       }
       const minimumTime = Date.parse(expectedUpdatedAt) + 1;
       const saved = {

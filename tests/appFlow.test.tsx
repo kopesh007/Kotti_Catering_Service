@@ -145,6 +145,44 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(catalogRepository.getCatalog).not.toHaveBeenCalled();
   });
 
+  it('checks online sign-out and locks the admin view when the server session expires', async () => {
+    let expire = false;
+    let logoutStatus = 503;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const action = new URL(String(input), window.location.href).searchParams.get('action');
+      if (action === 'admin-orders') {
+        return Response.json({ orders: [], next: null }, { status: expire ? 401 : 200 });
+      }
+      if (action === 'logout') return Response.json({}, { status: logoutStatus });
+      throw new Error('Unexpected cloud request');
+    });
+    const signIn = async () => {
+      await screen.findByRole('heading', { name: TA.admin.loginTitle });
+      fireEvent.change(document.getElementById('admin-login-email')!, { target: { value: 'admin@Kotti' } });
+      fireEvent.change(document.getElementById('admin-login-password')!, { target: { value: 'synthetic-password' } });
+      fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
+    };
+    try {
+      await renderIsolatedApp('admin', false, true);
+      await signIn();
+      const logout = await screen.findByRole('button', { name: TA.admin.logoutButton });
+      fireEvent.click(logout);
+      expect(await screen.findByText(TA.cloud.adminLogoutFailed)).toBeTruthy();
+      expect(screen.getByRole('heading', { name: TA.admin.adminWorkspace })).toBeTruthy();
+      logoutStatus = 200;
+      fireEvent.click(logout);
+      expect(await screen.findByText(TA.admin.success.loggedOut)).toBeTruthy();
+
+      expire = true;
+      await signIn();
+      expect(await screen.findByText(TA.cloud.adminSessionExpired)).toBeTruthy();
+      expect(screen.getByRole('heading', { name: TA.admin.loginTitle })).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: TA.admin.adminWorkspace })).toBeNull();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it('creates an order in User Portal for download/share and shows all created orders in Admin Portal', async () => {
     const { orderRepository } = await renderIsolatedApp();
 

@@ -50,7 +50,7 @@ interface AdminPortalPageProps {
   isAuthenticated: boolean;
   adminEmail?: string | null;
   onAuthenticated: (email: string) => void;
-  onLogout: () => void;
+  onLogout: () => Promise<boolean>;
   onCatalogUpdated: () => Promise<void> | void;
   onBackToPortalIndex: () => void;
   onAuthenticateWithBackend?: (
@@ -74,6 +74,7 @@ export function AdminPortalPage({
   onBackToPortalIndex,
   onAuthenticateWithBackend,
 }: AdminPortalPageProps) {
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [hasLocalCatalog, setHasLocalCatalog] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -277,7 +278,7 @@ export function AdminPortalPage({
     return (
       <div className="admin-ui admin-auth no-print">
         <div className="admin-return">{returnButton}</div>
-        {statusMessage ? <AlertBanner tone="success">{statusMessage}</AlertBanner> : null}
+        {statusMessage === TA.admin.success.loggedOut ? <AlertBanner tone="success">{statusMessage}</AlertBanner> : null}
         <div className="admin-auth-layout">
           <div className="admin-auth-brand">
             <div className="admin-auth-brand-content">
@@ -320,9 +321,14 @@ export function AdminPortalPage({
           {cloudCatalog ? <StatusBadge tone="info">{TA.cloud.adminStorage}</StatusBadge> : null}
           <div className="admin-account-actions">
             {returnButton}
-            <Button variant="outline" onClick={() => {
-              setStatusMessage(TA.admin.success.loggedOut);
-              onLogout();
+            <Button variant="outline" disabled={isLoggingOut} onClick={async () => {
+              setIsLoggingOut(true);
+              setStatusMessage(null);
+              try {
+                if (await onLogout()) setStatusMessage(TA.admin.success.loggedOut);
+              } finally {
+                setIsLoggingOut(false);
+              }
             }}>
               <Icon name="lock" size={16} />
               <span>{TA.admin.logoutButton}</span>

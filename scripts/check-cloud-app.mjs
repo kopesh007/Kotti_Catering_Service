@@ -45,10 +45,21 @@ try {
   cookie = signedIn.headers.get('set-cookie').split(';')[0];
   assert.match(signedIn.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
 
-  const meal = await mutate('createCategory', { nameTa: 'சோதனை உணவு', nameEn: 'Test Meal' });
-  await mutate('updateCategory', { id: meal.id, dishGroups: [{ id: 'main', nameTa: 'முக்கிய உணவு' }] });
+  const noCommand = new FormData();
+  noCommand.set('ignored', 'value');
+  assert.equal((await call('admin-catalog', { method: 'POST', signedIn: true, body: noCommand })).status, 400);
+
   const photo = new File([Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')],
     'test.gif', { type: 'image/gif' });
+  const meal = await mutate('createCategory', { nameTa: 'சோதனை உணவு', nameEn: 'Test Meal' }, photo);
+  const trackPhoto = (url) => {
+    assert.ok(url?.startsWith('https://res.cloudinary.com/'));
+    uploadedPhotos.push(new URL(url).pathname.split('/').at(-1).split('.')[0]);
+  };
+  trackPhoto(meal.coverImageRef);
+  const updatedMeal = await mutate('updateCategory', { id: meal.id, photoGroupId: 'main', dishGroups: [{ id: 'main', nameTa: 'முக்கிய உணவு' }] }, photo);
+  trackPhoto(updatedMeal.dishGroups[0].imageRef);
+  assert.equal(updatedMeal.coverImageRef, meal.coverImageRef);
   const dish = await mutate('createFoodItem', {
     nameTa: 'சோதனை இட்லி',
     mealAssignments: [{ categoryId: meal.id, dishRole: 'main' }, { categoryId: 'cat_sample_dinner', dishRole: 'side' }],
@@ -59,7 +70,10 @@ try {
   assert.match(delivery.headers.get('content-type'), /^image/);
   const edited = await mutate('updateFoodItem', { id: dish.id, nameTa: 'சோதனை நெய் இட்லி' });
   assert.equal(edited.imageRef, dish.imageRef);
-  const { items } = await (await call('catalog')).json();
+  const { categories, items } = await (await call('catalog')).json();
+  const publishedMeal = categories.find((category) => category.id === meal.id);
+  assert.equal(publishedMeal.coverImageRef, meal.coverImageRef);
+  assert.equal(publishedMeal.dishGroups[0].imageRef, updatedMeal.dishGroups[0].imageRef);
   assert.equal(items.filter((item) => item.nameTa === edited.nameTa).length, 2);
 
   const importMeal = { id: 'cat_device_copy', nameTa: 'சாதன உணவு', nameEn: 'Device Menu' };
@@ -83,14 +97,17 @@ try {
     id, orderNumber: `RK-261209-001-${id.slice(-12).toUpperCase()}`, createdAt, updatedAt: createdAt,
     customer: {
       customerName: 'Synthetic customer', phoneNumber: '9876543210', ceremonyType: 'Test event',
-      eventDate: '2027-05-15', eventLocation: 'Test venue', additionalNotes: '', service: { type: 'contract', guestCount: 150 },
+      eventDate: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), eventLocation: 'Test venue', additionalNotes: '', service: { type: 'contract', guestCount: 150 },
     },
     selectedFoodIds: [items.find((item) => item.categoryId === meal.id).id, ...items.slice(0, 2).map((item) => item.id)],
   };
   const send = (order, ownerId = owner, expectedUpdatedAt) =>
     call('order', { method: 'POST', body: { order, owner: ownerId, expectedUpdatedAt } });
   assert.equal((await send({ ...order, selectedFoodIds: order.selectedFoodIds.slice(0, 2) })).status, 400);
-  assert.equal((await send(order)).status, 201);
+  assert.equal((await send({ ...order, customer: { ...order.customer, eventDate: '2000-01-01' } })).status, 400);
+  const created = await send(order);
+  assert.equal(created.status, 201);
+  const createdOrder = (await created.json()).data;
   assert.equal((await call('order-detail', { method: 'POST', body: { id, owner } })).status, 200);
   assert.equal((await call('order-detail', { method: 'POST', body: { id, owner: randomBytes(32).toString('hex') } })).status, 404);
   assert.equal((await call('signup', { method: 'POST', body: { email: 'another@example.com', password } })).status, 401);
@@ -98,12 +115,26 @@ try {
   assert.equal((await send(order, randomBytes(32).toString('hex'))).status, 404);
   const update = { ...order, updatedAt: new Date(Date.parse(createdAt) + 1).toISOString(),
     customer: { ...order.customer, service: { type: 'labour' } } };
-  assert.equal((await send(update, owner, createdAt)).status, 200);
+  const rival = { ...update, customer: { ...update.customer, additionalNotes: 'Competing update' } };
+  const responses = await Promise.all([send(update, owner, createdOrder.updatedAt), send(rival, owner, createdOrder.updatedAt)]);
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [200, 409]);
+  const winner = responses[0].ok ? update : rival;
+  const loser = responses[0].ok ? rival : update;
+  const result = (await responses.find(({ ok }) => ok).json()).data;
+  assert.ok(result.updatedAt > createdOrder.updatedAt);
+  const retry = await send({ ...winner, updatedAt: new Date(Date.parse(createdAt) + 2).toISOString() },
+    owner, createdOrder.updatedAt);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).data.updatedAt, result.updatedAt);
+  const stale = await send(loser, owner, createdOrder.updatedAt);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).errorCode, 'ORDER_CHANGED');
   const list = await call('admin-orders', { signedIn: true });
   assert.equal(list.status, 200);
   const { orders } = await list.json();
   assert.equal(orders.length, 1);
   assert.equal(orders[0].customer.service.type, 'labour');
+  assert.equal(orders[0].customer.additionalNotes, winner.customer.additionalNotes);
   assert.ok(orders[0].selectedFoodSnapshots.some((item) => item.imageRef === dish.imageRef));
 
   await mutate('deleteCategory', meal.id);
@@ -113,12 +144,12 @@ try {
   assert.equal((await send(order)).status, 410);
   assert.equal((await call('logout', { method: 'POST', signedIn: true })).status, 200);
   assert.equal((await call('admin-orders', { signedIn: true })).status, 401);
-  console.log('Live Atlas and Cloudinary passed catalog edits, photo delivery, authentication, order retries and privacy checks.');
+  console.log('Live Atlas and Cloudinary passed meal, dish-group and item photos, authentication, order dates, concurrent edits, retries and privacy.');
 } catch (error) {
   console.error(error?.stack ?? 'Cloud app check failed.');
   process.exitCode = 1;
 } finally {
-  for (const uploadedPhoto of uploadedPhotos.filter((id) => /^kotti-food-[a-f0-9-]{36}$/.test(id))) {
+  for (const uploadedPhoto of uploadedPhotos.filter((id) => /^kotti-(?:food|meal|dish-group)-[a-f0-9-]{36}$/.test(id))) {
     try { await getCloudinaryClient().uploader.destroy(uploadedPhoto, { resource_type: 'image', invalidate: true }); }
     catch { console.error('Test photo cleanup failed.', uploadedPhoto); process.exitCode = 1; }
   }

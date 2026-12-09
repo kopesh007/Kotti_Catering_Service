@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { createOrUpdateOrder } from '../src/services/orderService.ts';
-import { validateOrderDetails } from '../src/services/orderValidation.ts';
+import { MIN_ORDER_FOOD_ITEMS, validateOrderDetails } from '../src/services/orderValidation.ts';
 import { publicCatalog } from './cloud-catalog.mjs';
 import { cloudCollection } from './cloud-store.mjs';
 
 const id = z.string().regex(/^[a-zA-Z0-9_:-]{1,160}$/);
 const ownerToken = z.string().regex(/^[a-f0-9]{64}$/);
 const date = z.iso.datetime();
+const businessDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
 const customer = z.object({
   customerName: z.string().max(120),
   phoneNumber: z.string().max(30),
@@ -26,7 +29,7 @@ const submission = z.object({
   order: z.object({
     id, createdAt: date, updatedAt: date,
     orderNumber: z.string().regex(/^RK-[0-9]{6}-[0-9]+-[A-F0-9]{12}$/),
-    customer, selectedFoodIds: z.array(id).min(3).max(150),
+    customer, selectedFoodIds: z.array(id).min(MIN_ORDER_FOOD_ITEMS).max(150),
   }),
 });
 
@@ -35,19 +38,22 @@ export async function submitOrder(payload) {
   if (!validation.success) return { status: 400 };
   const { owner, order, expectedUpdatedAt } = validation.data;
   const selected = [...new Set(order.selectedFoodIds)];
-  if (selected.length < 3 || !validateOrderDetails(order.customer, { allowPastDate: true }).isValid ||
-      order.updatedAt < order.createdAt) return { status: 400 };
+  if (selected.length < MIN_ORDER_FOOD_ITEMS || !validateOrderDetails(order.customer, { allowPastDate: true }).isValid ||
+      Date.parse(order.updatedAt) < Date.parse(order.createdAt)) return { status: 400 };
   const ownership = createHash('sha256').update(owner).digest('hex');
+  const editHash = expectedUpdatedAt === undefined ? undefined : createHash('sha256')
+    .update(JSON.stringify({ expectedUpdatedAt, customer: order.customer, selected })).digest('hex');
   const orders = cloudCollection('orders');
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await orders.findOne({ _id: order.id });
     if (existing?.retired) return { status: 410 };
     if (existing && existing.owner !== ownership) return { status: 404 };
-    if (existing && (!expectedUpdatedAt || existing.order.updatedAt === order.updatedAt)) {
+    if (existing && (expectedUpdatedAt === undefined || existing.lastEdit === editHash)) {
       return { status: 200, order: existing.order };
     }
-    if ((existing?.order.updatedAt ?? undefined) !== expectedUpdatedAt) return { status: 409 };
+    if (existing?.order.updatedAt !== expectedUpdatedAt) return { status: 409, errorCode: 'ORDER_CHANGED' };
+    if (!existing && order.customer.eventDate < businessDate.format()) return { status: 400 };
 
     const catalog = await publicCatalog();
     const validIds = new Set([
@@ -55,6 +61,10 @@ export async function submitOrder(payload) {
       ...(existing?.order.selectedFoodSnapshots.map((item) => item.foodId) ?? []),
     ]);
     if (!selected.every((foodId) => validIds.has(foodId))) return { status: 409 };
+    const now = new Date();
+    const updatedAt = existing
+      ? new Date(Math.max(now.getTime(), Date.parse(existing.order.updatedAt) + 1)).toISOString()
+      : now.toISOString();
     const saved = {
       ...createOrUpdateOrder({
         existingOrder: existing?.order,
@@ -67,12 +77,12 @@ export async function submitOrder(payload) {
       }),
       id: order.id,
       orderNumber: existing?.order.orderNumber ?? order.orderNumber,
-      createdAt: existing?.order.createdAt ?? order.createdAt,
-      updatedAt: order.updatedAt,
+      createdAt: existing?.order.createdAt ?? updatedAt,
+      updatedAt,
     };
     if (existing) {
       const result = await orders.updateOne({ _id: order.id, owner: ownership, 'order.updatedAt': existing.order.updatedAt }, {
-        $set: { order: saved },
+        $set: { order: saved, lastEdit: editHash },
       });
       if (result.matchedCount) return { status: 200, order: saved };
     } else {
@@ -84,7 +94,7 @@ export async function submitOrder(payload) {
       }
     }
   }
-  return { status: 409 };
+  return { status: 409, errorCode: 'ORDER_CHANGED' };
 }
 
 export async function readCloudOrder(payload) {

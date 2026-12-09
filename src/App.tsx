@@ -245,9 +245,15 @@ export function App({
   const draftWrite = useRef(Promise.resolve());
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [adminOrders, setAdminOrders] = useState<CateringOrder[]>([]);
+  const adminSessionVersion = useRef(0);
+  const clearAdminSession = useCallback(() => {
+    adminSessionVersion.current += 1;
+    setAdminEmail(null);
+    setAdminOrders([]);
+  }, []);
   useEffect(() => {
-    if (route !== 'admin') setAdminEmail(null);
-  }, [route]);
+    if (route !== 'admin' && adminEmail) clearAdminSession();
+  }, [route, adminEmail, clearAdminSession]);
 
   useEffect(() => {
     if (!requiresCloudCatalog) return;
@@ -286,14 +292,19 @@ export function App({
       await refreshOrders();
       return;
     }
+    const version = adminSessionVersion.current;
     const result = await listAdminCloudOrders();
-    if (result.ok && result.data) {
+    if (adminSessionVersion.current !== version) return;
+    if (result.sessionExpired) {
+      clearAdminSession();
+      setStorageError(TA.cloud.adminSessionExpired);
+    } else if (result.ok && result.data) {
       setAdminOrders(result.data);
       setStorageError(null);
     } else {
       setStorageError(TA.home.storageUnavailable);
     }
-  }, [onlineMode, refreshOrders]);
+  }, [onlineMode, refreshOrders, clearAdminSession]);
 
   useEffect(() => {
     if (!onlineMode || !adminEmail) return;
@@ -777,11 +788,22 @@ export function App({
             onDeleteOrder={handleDeleteOrder}
             isAuthenticated={Boolean(adminEmail)}
             adminEmail={adminEmail}
-            onAuthenticated={(email) => setAdminEmail(email)}
-            onLogout={() => {
-              setAdminEmail(null);
-              setAdminOrders([]);
-              if (onlineMode) void cloudRequest('logout', { method: 'POST' }).catch(() => undefined);
+            onAuthenticated={(email) => {
+              adminSessionVersion.current += 1;
+              setStorageError(null);
+              setAdminEmail(email);
+            }}
+            onLogout={async () => {
+              if (onlineMode) {
+                const response = await cloudRequest('logout', { method: 'POST' }).catch(() => null);
+                if (!response?.ok) {
+                  setStorageError(TA.cloud.adminLogoutFailed);
+                  return false;
+                }
+              }
+              clearAdminSession();
+              setStorageError(null);
+              return true;
             }}
             onCatalogUpdated={refreshUserCatalog}
             onBackToPortalIndex={() => navigateToPortal('welcome')}

@@ -45,7 +45,14 @@ export class CloudOrderService {
         order: { id, orderNumber, customer, createdAt, updatedAt, selectedFoodIds },
       }));
       if (response.ok) return await response.json();
-      if (response.status === 409) return { ok: false, errorCode: 'CONFLICT', errorMessage: TA.cloud.catalogChanged };
+      if (response.status === 409) {
+        const result = await response.json().catch(() => null);
+        return {
+          ok: false,
+          errorCode: 'CONFLICT',
+          errorMessage: result?.errorCode === 'ORDER_CHANGED' ? TA.home.orderChanged : TA.cloud.catalogChanged,
+        };
+      }
       if (response.status === 410) return { ok: false, errorCode: 'NOT_FOUND', errorMessage: TA.summary.noActiveOrderTitle };
     } catch {
       // A retry uses the same order ID and owner.

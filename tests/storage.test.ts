@@ -162,6 +162,16 @@ describe('Local DB (IndexedDB / MemoryDbDriver) repositories & media assets', ()
       expect(saved.orderNumber).toMatch(/-[A-F0-9]{12}$/);
       const owners = upload.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).owner);
       expect(owners[0]).toBe(owners[1]);
+
+      const edited = { ...saved, customer: { ...saved.customer, additionalNotes: 'Updated' } };
+      const committed = { ...edited, updatedAt: new Date(Date.parse(saved.updatedAt) + 1).toISOString() };
+      upload.mockRejectedValueOnce(new TypeError('Response lost')).mockImplementationOnce(async (url, init) => {
+        expect(String(url)).toContain('action=order');
+        expect(JSON.parse(String(init?.body)).expectedUpdatedAt).toBe(saved.updatedAt);
+        return Response.json({ ok: true, data: committed });
+      });
+      expect((await repository.finalizeOrder(edited, 'draft_edit_retry', saved.updatedAt)).ok).toBe(false);
+      expect((await repository.finalizeOrder(edited, 'draft_edit_retry', saved.updatedAt)).data).toEqual(committed);
     } finally {
       upload.mockRestore();
     }
