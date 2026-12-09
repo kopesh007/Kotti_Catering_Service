@@ -1,5 +1,5 @@
 import type { DbMutation, DbErrorCode, DbResult, LocalDbDriver } from './dbDriver';
-import { applySchemaUpgrade, DB_NAME, DB_VERSION, type StoreName } from './schema';
+import { applySchemaUpgrade, DB_NAME, DB_VERSION, type StoreName } from './schema.ts';
 
 function mapDbError(error: unknown): { errorCode: DbErrorCode; errorMessage: string } {
   const name = (error as { name?: string } | null)?.name;

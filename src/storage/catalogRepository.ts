@@ -1,17 +1,17 @@
-import { createImageAsset } from './mediaRepository';
-import { TA } from '../i18n/ta';
-import { getDishGroups } from '../services/dishGroups';
-import { foodItemsForMeals, getFoodMealAssignments } from '../services/mealAssignments';
-import { SAMPLE_FOOD_CATEGORIES, SAMPLE_FOOD_ITEMS } from '../data/sampleCatalog';
-import { getLocalDbDriver } from '../db/createDatabase';
+import { createImageAsset } from './mediaRepository.ts';
+import { TA } from '../i18n/ta.ts';
+import { getDishGroups } from '../services/dishGroups.ts';
+import { foodItemsForMeals, getFoodMealAssignments } from '../services/mealAssignments.ts';
+import { SAMPLE_FOOD_CATEGORIES, SAMPLE_FOOD_ITEMS } from '../data/sampleCatalog.ts';
+import { getLocalDbDriver } from '../db/createDatabase.ts';
 import type { DbMutation, DbResult, LocalDbDriver } from '../db/dbDriver';
-import { DB_STORES } from '../db/schema';
+import { DB_STORES } from '../db/schema.ts';
 import type {
   CreateFoodCategoryInput,
   FoodCategory,
   UpdateFoodCategoryInput,
 } from '../models/category';
-import { createStableId, nowIsoString, type EntityId } from '../models/common';
+import { createStableId, nowIsoString, type EntityId } from '../models/common.ts';
 import type {
   CreateFoodItemInput,
   FoodItem,
@@ -42,7 +42,11 @@ interface MetaRecord {
  * Admin Portal reads all records and performs create, update, and delete operations.
  */
 export class CatalogRepository {
-  constructor(private readonly db: LocalDbDriver = getLocalDbDriver()) {}
+  private readonly db: LocalDbDriver;
+
+  constructor(db: LocalDbDriver = getLocalDbDriver()) {
+    this.db = db;
+  }
 
   getSyncSampleCatalog(): CatalogSnapshot {
     return {

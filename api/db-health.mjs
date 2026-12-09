@@ -14,7 +14,10 @@ export default {
       return Response.json({ ok: true }, {
         headers: { 'Cache-Control': 'no-store' },
       });
-    } catch {
+    } catch (error) {
+      const serverErrors = [...(error?.reason?.servers?.values() ?? [])]
+        .map(({ error }) => error?.cause?.code ?? error?.code ?? error?.name);
+      console.error('Kotti database health check failed.', error?.name, error?.code, serverErrors);
       return Response.json({ ok: false }, {
         status: 503,
         headers: { 'Cache-Control': 'no-store' },

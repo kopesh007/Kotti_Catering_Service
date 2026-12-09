@@ -1,4 +1,4 @@
-import { TA } from '../i18n/ta';
+import { TA } from '../i18n/ta.ts';
 import type { OrderCustomerDetails, OrderService, OrderValidationErrors } from '../models/order';
 
 export function getTodayLocalDateString(now: Date = new Date()): string {

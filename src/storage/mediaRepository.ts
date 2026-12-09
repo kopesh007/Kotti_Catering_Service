@@ -1,7 +1,7 @@
-import { getLocalDbDriver } from '../db/createDatabase';
+import { getLocalDbDriver } from '../db/createDatabase.ts';
 import type { DbResult, LocalDbDriver } from '../db/dbDriver';
-import { DB_STORES } from '../db/schema';
-import { createStableId, nowIsoString } from '../models/common';
+import { DB_STORES } from '../db/schema.ts';
+import { createStableId, nowIsoString } from '../models/common.ts';
 import type { MediaAsset } from '../models/mediaAsset';
 
 /**
@@ -15,7 +15,11 @@ import type { MediaAsset } from '../models/mediaAsset';
 export class MediaRepository {
   private readonly objectUrlCache = new Map<string, string>();
 
-  constructor(private readonly db: LocalDbDriver = getLocalDbDriver()) {}
+  private readonly db: LocalDbDriver;
+
+  constructor(db: LocalDbDriver = getLocalDbDriver()) {
+    this.db = db;
+  }
 
   async listAssets(): Promise<DbResult<MediaAsset[]>> {
     return this.db.getAll<MediaAsset>(DB_STORES.MEDIA_ASSETS);

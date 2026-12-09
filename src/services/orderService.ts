@@ -1,14 +1,14 @@
 import type { GroupedSelectedFood } from '../components/stage2/contracts';
 import type { FoodCategory } from '../models/category';
-import { createStableId, nowIsoString } from '../models/common';
+import { createStableId, nowIsoString } from '../models/common.ts';
 import type { FoodItem } from '../models/foodItem';
 import type {
   CateringOrder,
   OrderCustomerDetails,
   SelectedFoodSnapshot,
 } from '../models/order';
-import { dishGroupLabel, getDishGroups, showsDishGroups } from './dishGroups';
-import { normalizePhoneNumber } from './orderValidation';
+import { dishGroupLabel, getDishGroups, showsDishGroups } from './dishGroups.ts';
+import { normalizePhoneNumber } from './orderValidation.ts';
 
 export function buildOrderNumber(existingCount: number, now: Date = new Date()): string {
   const year = String(now.getFullYear()).slice(-2);

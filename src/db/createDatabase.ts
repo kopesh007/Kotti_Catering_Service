@@ -1,7 +1,7 @@
-import { SAMPLE_FOOD_CATEGORIES, SAMPLE_FOOD_ITEMS, SAMPLE_MEDIA_ASSETS } from '../data/sampleCatalog';
+import { SAMPLE_FOOD_CATEGORIES, SAMPLE_FOOD_ITEMS, SAMPLE_MEDIA_ASSETS } from '../data/sampleCatalog.ts';
 import type { DbMutation, DbResult, LocalDbDriver } from './dbDriver';
-import { IndexedDbDriver } from './indexedDbDriver';
-import { DB_STORES } from './schema';
+import { IndexedDbDriver } from './indexedDbDriver.ts';
+import { DB_STORES } from './schema.ts';
 
 interface CatalogMarker { key: string; value: unknown }
 

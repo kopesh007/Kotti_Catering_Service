@@ -1,4 +1,4 @@
-import { TA } from '../i18n/ta';
+import { TA } from '../i18n/ta.ts';
 import type { FoodCategory } from '../models/category';
 
 const legacyGroups = [
