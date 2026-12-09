@@ -20,6 +20,7 @@ interface TextFieldProps extends BaseFieldProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  maxLength?: number;
   type?: 'text' | 'tel' | 'date' | 'password' | 'number' | 'email';
   autoComplete?: string;
   inputMode?: 'text' | 'tel' | 'numeric';
@@ -76,6 +77,7 @@ export function TextField({
   value,
   onChange,
   placeholder,
+  maxLength,
   type = 'text',
   autoComplete,
   inputMode,
@@ -96,6 +98,7 @@ export function TextField({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
+      maxLength={maxLength}
       required={required}
       autoComplete={autoComplete}
       inputMode={inputMode}
@@ -198,6 +201,7 @@ interface TextAreaFieldProps extends BaseFieldProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  maxLength?: number;
 }
 
 export function TextAreaField({
@@ -213,6 +217,7 @@ export function TextAreaField({
   value,
   onChange,
   placeholder,
+  maxLength,
 }: TextAreaFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -237,6 +242,7 @@ export function TextAreaField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        maxLength={maxLength}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}
       />

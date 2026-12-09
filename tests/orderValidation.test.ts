@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { TA } from '../src/i18n/ta';
 import {
+  getTodayOrderDateString,
   isValidIndianMobile,
+  ORDER_FIELD_LIMITS,
   normalizePhoneNumber,
   validateOrderDetails,
 } from '../src/services/orderValidation';
 
 describe('orderValidation', () => {
+  it('uses the calendar day in Tamil Nadu regardless of the browser time zone', () => {
+    expect(getTodayOrderDateString(new Date('2026-12-09T18:29:59Z'))).toBe('2026-12-09');
+    expect(getTodayOrderDateString(new Date('2026-12-09T18:30:00Z'))).toBe('2026-12-10');
+  });
+
+  it('reports the exact field limit for long addresses and draft notes', () => {
+    const customer = {
+      customerName: 'Customer', phoneNumber: '9876543210', ceremonyType: 'Event',
+      eventDate: '2026-12-10', eventLocation: 'x'.repeat(ORDER_FIELD_LIMITS.eventLocation + 1),
+      additionalNotes: 'x'.repeat(ORDER_FIELD_LIMITS.additionalNotes + 1),
+    };
+    expect(validateOrderDetails(customer, { todayDateStr: '2026-12-10' }).errors).toEqual({
+      eventLocation: TA.validation.fieldTooLong(ORDER_FIELD_LIMITS.eventLocation),
+      additionalNotes: TA.validation.fieldTooLong(ORDER_FIELD_LIMITS.additionalNotes),
+    });
+  });
+
   it('normalizes and validates Indian mobile numbers', () => {
     expect(normalizePhoneNumber('+91 98765 43210')).toBe('9876543210');
     expect(normalizePhoneNumber('09876543210')).toBe('9876543210');

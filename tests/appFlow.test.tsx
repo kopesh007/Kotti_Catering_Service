@@ -11,7 +11,7 @@ import {
 } from '../src/services/orderExportService';
 import { AdminAuthService } from '../src/services/adminAuthService';
 import { AdminCredentialRepository } from '../src/storage/adminCredentialRepository';
-import { getTodayLocalDateString } from '../src/services/orderValidation';
+import { getTodayOrderDateString } from '../src/services/orderValidation';
 import { CatalogRepository } from '../src/storage/catalogRepository';
 import { DraftRepository } from '../src/storage/draftRepository';
 import { MediaRepository } from '../src/storage/mediaRepository';
@@ -215,7 +215,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       target: { value: 'திருமணம்' },
     });
     fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி தேதி/, { selector: 'input' }), {
-      target: { value: getTodayLocalDateString() },
+      target: { value: getTodayOrderDateString() },
     });
     fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி இடம் \/ முகவரி/, { selector: 'input' }), {
       target: { value: 'அருள் மண்டபம், தஞ்சாவூர்' },
@@ -554,7 +554,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       target: { value: 'காதணி விழா' },
     });
     fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி தேதி/, { selector: 'input' }), {
-      target: { value: getTodayLocalDateString() },
+      target: { value: getTodayOrderDateString() },
     });
     fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி இடம் \/ முகவரி/, { selector: 'input' }), {
       target: { value: 'மதுரை' },

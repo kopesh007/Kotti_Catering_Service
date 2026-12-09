@@ -7,6 +7,7 @@ import type { OrderCustomerDetails, OrderValidationErrors } from '../../models/o
 import {
   isValidCalendarDate,
   isValidIndianMobile,
+  ORDER_FIELD_LIMITS,
 } from '../../services/orderValidation';
 import { SuggestionField, TextAreaField, TextField } from '../ui/FormFields';
 import { Icon } from '../ui/Icon';
@@ -60,6 +61,7 @@ export function OrderForm({ customer, errors, onChange }: OrderFormProps) {
             isValidFilled={isNameValid}
             value={customer.customerName}
             onChange={(val) => updateField('customerName', val)}
+            maxLength={ORDER_FIELD_LIMITS.customerName}
             placeholder={TA.orderForm.customerNamePlaceholder}
             error={errors.customerName}
             autoComplete="name"
@@ -75,6 +77,7 @@ export function OrderForm({ customer, errors, onChange }: OrderFormProps) {
             isValidFilled={isPhoneValid}
             value={customer.phoneNumber}
             onChange={(val) => updateField('phoneNumber', val)}
+            maxLength={ORDER_FIELD_LIMITS.phoneNumber}
             placeholder={TA.orderForm.phonePlaceholder}
             error={errors.phoneNumber}
             autoComplete="tel"
@@ -103,6 +106,7 @@ export function OrderForm({ customer, errors, onChange }: OrderFormProps) {
           isValidFilled={isCeremonyValid}
           value={customer.ceremonyType}
           onChange={(val) => updateField('ceremonyType', val)}
+          maxLength={ORDER_FIELD_LIMITS.ceremonyType}
           placeholder={TA.orderForm.ceremonyPlaceholder}
           error={errors.ceremonyType}
           suggestions={CEREMONY_SUGGESTIONS_TA}
@@ -143,6 +147,7 @@ export function OrderForm({ customer, errors, onChange }: OrderFormProps) {
           isValidFilled={isLocationValid}
           value={customer.eventLocation}
           onChange={(val) => updateField('eventLocation', val)}
+          maxLength={ORDER_FIELD_LIMITS.eventLocation}
           placeholder={TA.orderForm.locationPlaceholder}
           error={errors.eventLocation}
           suggestions={LOCATION_SUGGESTIONS_TA}
@@ -157,6 +162,8 @@ export function OrderForm({ customer, errors, onChange }: OrderFormProps) {
           isValidFilled={customer.additionalNotes.trim().length > 0}
           value={customer.additionalNotes}
           onChange={(val) => updateField('additionalNotes', val)}
+          maxLength={ORDER_FIELD_LIMITS.additionalNotes}
+          error={errors.additionalNotes}
           placeholder={TA.orderForm.notesPlaceholder}
         />
       </section>

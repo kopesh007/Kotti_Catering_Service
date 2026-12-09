@@ -1,12 +1,23 @@
 import { TA } from '../i18n/ta.ts';
 import type { OrderCustomerDetails, OrderService, OrderValidationErrors } from '../models/order';
 
-export function getTodayLocalDateString(now: Date = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+const orderDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function getTodayOrderDateString(now: Date = new Date()): string {
+  const parts = orderDateFormatter.formatToParts(now);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
+
+export const ORDER_FIELD_LIMITS = {
+  customerName: 120,
+  phoneNumber: 30,
+  ceremonyType: 120,
+  eventLocation: 350,
+  additionalNotes: 1500,
+} as const;
 
 export function normalizePhoneNumber(input: string): string {
   const digits = input.replace(/\D/g, '');
@@ -72,7 +83,7 @@ export function validateOrderDetails(
   } else if (!isValidCalendarDate(trimmedDate)) {
     errors.eventDate = TA.validation.eventDateInvalid;
   } else if (!options.allowPastDate) {
-    const today = options.todayDateStr ?? getTodayLocalDateString();
+    const today = options.todayDateStr ?? getTodayOrderDateString();
     if (trimmedDate < today) {
       errors.eventDate = TA.validation.eventDatePast;
     }
@@ -80,6 +91,11 @@ export function validateOrderDetails(
 
   if (!trimmedLocation) {
     errors.eventLocation = TA.validation.locationRequired;
+  }
+
+  for (const field of Object.keys(ORDER_FIELD_LIMITS) as (keyof typeof ORDER_FIELD_LIMITS)[]) {
+    const limit = ORDER_FIELD_LIMITS[field];
+    if (customer[field].length > limit) errors[field] = TA.validation.fieldTooLong(limit);
   }
 
   return {
@@ -101,13 +117,14 @@ export function isOrderServiceReady(service: OrderService | undefined): boolean 
 }
 
 export const MIN_ORDER_FOOD_ITEMS = 3;
+export const MAX_ORDER_FOOD_ITEMS = 150;
 
 export function createEmptyCustomerDetails(): OrderCustomerDetails {
   return {
     customerName: '',
     phoneNumber: '',
     ceremonyType: '',
-    eventDate: getTodayLocalDateString(),
+    eventDate: getTodayOrderDateString(),
     eventLocation: '',
     additionalNotes: '',
   };

@@ -18,6 +18,7 @@ import {
   parseGuestCount,
   isValidCalendarDate,
   isValidIndianMobile,
+  MAX_ORDER_FOOD_ITEMS,
   MIN_ORDER_FOOD_ITEMS,
   validateOrderDetails,
 } from '../services/orderValidation';
@@ -104,7 +105,7 @@ export function OrderEditorPage({
 
   useEffect(() => {
     if (showErrorBanner) {
-      formRef.current?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus();
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     }
   }, [showErrorBanner, step]);
 
@@ -135,14 +136,18 @@ export function OrderEditorPage({
   const archived = archivedSelections.filter((item) => chosenIds.has(item.foodId));
   const eligibleCount = items.filter((item) => item.isAvailable && chosenIds.has(item.id)).length + archived.length;
   const itemsNeeded = Math.max(0, MIN_ORDER_FOOD_ITEMS - eligibleCount);
-  const minimumNotice = itemsNeeded > 0 ? (
-    <p className="customer-order-minimum" id="order-minimum-foods" role="status">
-      {eligibleCount === 0 ? TA.orderForm.minimumFoods : TA.orderForm.moreFoodsNeeded(itemsNeeded)}
+  const tooManyFoods = chosenIds.size > MAX_ORDER_FOOD_ITEMS;
+  const atFoodLimit = chosenIds.size >= MAX_ORDER_FOOD_ITEMS;
+  const foodLimitNotice = atFoodLimit || itemsNeeded > 0 ? (
+    <p className="customer-order-minimum" id="order-food-limit" role="status">
+      {atFoodLimit ? TA.orderForm.maximumFoods(MAX_ORDER_FOOD_ITEMS)
+        : eligibleCount === 0 ? TA.orderForm.minimumFoods : TA.orderForm.moreFoodsNeeded(itemsNeeded)}
     </p>
   ) : null;
 
   const handleToggleFoodItem = (foodId: EntityId) => {
     const exists = selectedFoodIds.includes(foodId);
+    if (!exists && atFoodLimit) return;
     const next = exists
       ? selectedFoodIds.filter((id) => id !== foodId)
       : [...selectedFoodIds, foodId];
@@ -211,7 +216,7 @@ export function OrderEditorPage({
       updateStep('service');
       return;
     }
-    if (itemsNeeded > 0) return;
+    if (itemsNeeded > 0 || tooManyFoods) return;
     const validation = validateOrderDetails(customer, {
       allowPastDate: isEditingExisting,
     });
@@ -410,13 +415,13 @@ export function OrderEditorPage({
           </Card>
 
           <div className="customer-actionbar customer-review-actions">
-            {minimumNotice}
+            {foodLimitNotice}
             <Button variant="outline" size="sm" onClick={() => updateFoodPreview(false)}>
               <span>{TA.foodSelector.continueSelectingButton}</span>
             </Button>
 
-            <Button type="submit" variant="primary" size="sm" disabled={isSaving || itemsNeeded > 0}
-              aria-describedby={itemsNeeded > 0 ? 'order-minimum-foods' : undefined}>
+            <Button type="submit" variant="primary" size="sm" disabled={isSaving || itemsNeeded > 0 || tooManyFoods}
+              aria-describedby={foodLimitNotice ? 'order-food-limit' : undefined}>
               <span>{TA.foodSelector.finalizeOrderButton}</span>
             </Button>
           </div>
@@ -444,7 +449,7 @@ export function OrderEditorPage({
           />
 
           <div className="customer-actionbar">
-            {minimumNotice}
+            {foodLimitNotice}
             <div className="customer-selection-actions">
               {selectedFoodIds.length > 0 ? (
                 <Button variant="primary" onClick={() => updateFoodPreview(true)}>
@@ -453,8 +458,8 @@ export function OrderEditorPage({
                 </Button>
               ) : null}
               <Button type="submit" variant={selectedFoodIds.length > 0 ? 'outline' : 'primary'}
-                aria-label={TA.orderForm.saveAndViewSummary} disabled={isSaving || itemsNeeded > 0}
-                aria-describedby={itemsNeeded > 0 ? 'order-minimum-foods' : undefined}>
+                aria-label={TA.orderForm.saveAndViewSummary} disabled={isSaving || itemsNeeded > 0 || tooManyFoods}
+                aria-describedby={foodLimitNotice ? 'order-food-limit' : undefined}>
                 <Icon name="check" size={16} />
                 <span className={selectedFoodIds.length > 0 ? 'customer-wide-label' : undefined}>{TA.orderForm.saveAndViewSummary}</span>
                 {selectedFoodIds.length > 0 ? <span className="customer-compact-label">{TA.orderForm.saveAndViewShort}</span> : null}

@@ -58,6 +58,7 @@ export type OrderValidationField =
   | 'phoneNumber'
   | 'ceremonyType'
   | 'eventDate'
-  | 'eventLocation';
+  | 'eventLocation'
+  | 'additionalNotes';
 
 export type OrderValidationErrors = Partial<Record<OrderValidationField, string>>;

@@ -1,23 +1,20 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { createOrUpdateOrder } from '../src/services/orderService.ts';
-import { MIN_ORDER_FOOD_ITEMS, validateOrderDetails } from '../src/services/orderValidation.ts';
+import { getTodayOrderDateString, MAX_ORDER_FOOD_ITEMS, MIN_ORDER_FOOD_ITEMS, ORDER_FIELD_LIMITS, validateOrderDetails } from '../src/services/orderValidation.ts';
 import { publicCatalog } from './cloud-catalog.mjs';
 import { cloudCollection } from './cloud-store.mjs';
 
 const id = z.string().regex(/^[a-zA-Z0-9_:-]{1,160}$/);
 const ownerToken = z.string().regex(/^[a-f0-9]{64}$/);
 const date = z.iso.datetime();
-const businessDate = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 const customer = z.object({
-  customerName: z.string().max(120),
-  phoneNumber: z.string().max(30),
-  ceremonyType: z.string().max(120),
+  customerName: z.string().max(ORDER_FIELD_LIMITS.customerName),
+  phoneNumber: z.string().max(ORDER_FIELD_LIMITS.phoneNumber),
+  ceremonyType: z.string().max(ORDER_FIELD_LIMITS.ceremonyType),
   eventDate: z.iso.date(),
-  eventLocation: z.string().max(350),
-  additionalNotes: z.string().max(1500),
+  eventLocation: z.string().max(ORDER_FIELD_LIMITS.eventLocation),
+  additionalNotes: z.string().max(ORDER_FIELD_LIMITS.additionalNotes),
   service: z.discriminatedUnion('type', [
     z.object({ type: z.literal('labour') }),
     z.object({ type: z.literal('contract'), guestCount: z.number().int().positive() }),
@@ -29,7 +26,7 @@ const submission = z.object({
   order: z.object({
     id, createdAt: date, updatedAt: date,
     orderNumber: z.string().regex(/^RK-[0-9]{6}-[0-9]+-[A-F0-9]{12}$/),
-    customer, selectedFoodIds: z.array(id).min(MIN_ORDER_FOOD_ITEMS).max(150),
+    customer, selectedFoodIds: z.array(id).min(MIN_ORDER_FOOD_ITEMS).max(MAX_ORDER_FOOD_ITEMS),
   }),
 });
 
@@ -53,7 +50,7 @@ export async function submitOrder(payload) {
       return { status: 200, order: existing.order };
     }
     if (existing?.order.updatedAt !== expectedUpdatedAt) return { status: 409, errorCode: 'ORDER_CHANGED' };
-    if (!existing && order.customer.eventDate < businessDate.format()) return { status: 400 };
+    if (!existing && order.customer.eventDate < getTodayOrderDateString()) return { status: 400 };
 
     const catalog = await publicCatalog();
     const validIds = new Set([
