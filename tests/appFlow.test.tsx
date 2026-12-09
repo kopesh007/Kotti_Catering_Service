@@ -1,0 +1,501 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../src/App';
+import type { AppRoute } from '../src/components/ui/Navigation';
+import { initializeLocalDatabase } from '../src/db/createDatabase';
+import { MemoryDbDriver } from '../src/db/memoryDbDriver';
+import { TA } from '../src/i18n/ta';
+import {
+  buildPrintableOrderHtml,
+  formatOrderListText,
+} from '../src/services/orderExportService';
+import { AdminAuthService } from '../src/services/adminAuthService';
+import { AdminCredentialRepository } from '../src/storage/adminCredentialRepository';
+import { getTodayLocalDateString } from '../src/services/orderValidation';
+import { CatalogRepository } from '../src/storage/catalogRepository';
+import { DraftRepository } from '../src/storage/draftRepository';
+import { MediaRepository } from '../src/storage/mediaRepository';
+import { OrderRepository } from '../src/storage/orderRepository';
+
+async function renderIsolatedApp(initialRoute?: AppRoute, useLocalAdmin = false) {
+  const db = new MemoryDbDriver();
+  await initializeLocalDatabase(db);
+
+  const orderRepository = new OrderRepository(db);
+  const draftRepository = new DraftRepository(db);
+  const catalogRepository = new CatalogRepository(db);
+  const mediaRepository = new MediaRepository(db);
+
+  return {
+    db,
+    catalogRepository,
+    orderRepository,
+    ...render(
+      <App
+        adminAuthService={new AdminAuthService(new AdminCredentialRepository(db))}
+        orderRepository={orderRepository}
+        draftRepository={draftRepository}
+        catalogRepository={catalogRepository}
+        mediaRepository={mediaRepository}
+        onAuthenticateAdmin={useLocalAdmin ? undefined : async () => ({ error: null })}
+        skipDbSeed
+        initialRoute={initialRoute}
+      />
+    ),
+  };
+}
+
+describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admin Portal', () => {
+  beforeEach(() => {
+    window.location.hash = '';
+    window.sessionStorage.clear();
+  });
+
+  it('shows Index page with User and Admin buttons, and User Portal hides saved orders & admin tabs', async () => {
+    await renderIsolatedApp();
+
+    await waitFor(() => {
+      expect(screen.getByText(TA.welcome.headline)).toBeTruthy();
+    });
+
+    const userBtn = screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) });
+    const adminBtn = screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) });
+    expect(userBtn).toBeTruthy();
+    expect(adminBtn).toBeTruthy();
+    expect(document.querySelector('.welcome-dish-strip')).toBeNull();
+
+    fireEvent.click(userBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+    });
+
+    // User Portal bottom nav has NO Admin and NO Saved Orders tab
+    const nav = screen.getByRole('navigation', { name: TA.nav.primaryNavAria });
+    expect(nav.textContent).not.toContain(TA.nav.admin);
+    expect(nav.textContent).not.toContain(TA.nav.orders);
+    expect(nav.textContent).toContain(TA.nav.newOrder);
+    expect(nav.textContent).toContain(TA.nav.home);
+    expect(nav.textContent).not.toContain(TA.nav.summary);
+  });
+
+  it('creates an order in User Portal for download/share and shows all created orders in Admin Portal', async () => {
+    const { orderRepository } = await renderIsolatedApp();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+    });
+
+    // Clicking Food tab before registering details is blocked and shows validation errors
+    fireEvent.click(screen.getByRole('tab', { name: /2\. உணவுத் தேர்வு/ }));
+    expect(screen.getByText(TA.orderForm.fixErrorsBanner)).toBeTruthy();
+    expect(screen.queryByText(TA.foodSelector.mealPickerTitle)).toBeNull();
+
+    // Date quick-select chips and ready-made note chips are removed
+    expect(screen.queryByRole('button', { name: TA.orderForm.quickDateToday })).toBeNull();
+    expect(screen.queryByRole('button', { name: TA.orderForm.quickDateTomorrow })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/வாடிக்கையாளர் பெயர்/, { selector: 'input' }), {
+      target: { value: 'சுரேஷ்' },
+    });
+    fireEvent.change(screen.getByLabelText(/தொலைபேசி எண்/, { selector: 'input' }), {
+      target: { value: '9876543210' },
+    });
+    fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி \/ விசேஷ வகை/, { selector: 'input' }), {
+      target: { value: 'திருமணம்' },
+    });
+    fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி தேதி/, { selector: 'input' }), {
+      target: { value: getTodayLocalDateString() },
+    });
+    fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி இடம் \/ முகவரி/, { selector: 'input' }), {
+      target: { value: 'அருள் மண்டபம், தஞ்சாவூர்' },
+    });
+
+    // After filling all details, clicking the bottom nav "உணவுகள்" button also goes straight to Food selection
+    fireEvent.click(screen.getByRole('button', { name: TA.nav.home }));
+    expect(screen.getByText(TA.foodSelector.mealPickerTitle)).toBeTruthy();
+
+    // Bottom nav highlights the middle "உணவுகள்" button when on the food selection step
+    expect(screen.getByRole('button', { name: TA.nav.home }).getAttribute('aria-current')).toBe('page');
+
+    // Step 2 Level 1: 4 Meal Categories shown first, no food items displayed yet
+    expect(screen.getByText(TA.foodSelector.mealPickerTitle)).toBeTruthy();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /காலை உணவு.*Morning Breakfast/ })).toBeTruthy();
+    expect((screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /மதிய உணவு/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /மாலை சிற்றுண்டி/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /இரவு உணவு/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /காலை உணவு/ }));
+    expect(screen.getByRole('button', { name: TA.foodSelector.backToMealsButton })).toBeTruthy();
+
+    // Step 2 Level 2: Sub-Category Page inside Breakfast (Main Dishes, Curries & Chutneys, Side Dishes)
+    expect(screen.getByRole('button', { name: /முக்கிய உணவு.*Main Dishes/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /குழம்பு & சட்னி வகைகள்/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /துணை உணவுகள்/ })).toBeTruthy();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+
+    // Step 2 Level 3: Main Dishes inside Breakfast
+    fireEvent.click(screen.getByRole('button', { name: /முக்கிய உணவு/ }));
+    expect(screen.getByRole('img', { name: 'மல்லிகை இட்லி' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /மல்லிகை இட்லி/ }));
+
+    // Simulate page refresh while in Food selection -> details, food step, category, and selected food stay intact
+    const savedSession = window.sessionStorage.getItem('kotti_active_order_session_v1');
+    expect(savedSession).toBeTruthy();
+    expect(JSON.parse(savedSession!).editorStep).toBe('food');
+    expect(JSON.parse(savedSession!).selectedFoodIds).toContain('item_sample_idli');
+
+    // Preview button appears after selecting food; opens preview with Continue Selecting & Finalize buttons
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.foodSelector.previewSelectedButton) }));
+    expect(screen.getByText(TA.foodSelector.previewTitle)).toBeTruthy();
+    expect((screen.getByRole('button', { name: TA.foodSelector.finalizeOrderButton }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Hardware/Browser Back button steps back one level at a time without closing the app:
+    // Preview -> Level 3 Food List -> Level 2 Sub-Categories -> Level 1 Meal Categories
+    fireEvent(window, new PopStateEvent('popstate'));
+    expect(screen.getByRole('img', { name: 'மல்லிகை இட்லி' })).toBeTruthy();
+    fireEvent(window, new PopStateEvent('popstate'));
+    expect(screen.getByRole('button', { name: /முக்கிய உணவு/ })).toBeTruthy();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    fireEvent(window, new PopStateEvent('popstate'));
+    expect(screen.getByText(TA.foodSelector.mealPickerTitle)).toBeTruthy();
+
+    // Re-open Breakfast -> Main Dishes to continue selecting
+    fireEvent.click(screen.getByRole('button', { name: /காலை உணவு/ }));
+    fireEvent.click(screen.getByRole('button', { name: /முக்கிய உணவு/ }));
+
+    // Reopen the Breakfast groups and pick Curries & Chutneys.
+    fireEvent.click(screen.getByRole('button', { name: TA.foodSelector.backToDishGroups }));
+    fireEvent.click(screen.getByRole('button', { name: /குழம்பு & சட்னி வகைகள்/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /கொத்தமல்லி சட்னி/ }));
+    expect((screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Move to Lunch -> opens Lunch sub-categories -> Main Dishes -> select Lemon Rice
+    fireEvent.click(screen.getByRole('button', { name: TA.foodSelector.backToDishGroups }));
+    fireEvent.click(screen.getByRole('button', { name: TA.foodSelector.backToMealsButton }));
+    fireEvent.click(screen.getByRole('button', { name: /மதிய உணவு/ }));
+    fireEvent.click(screen.getByRole('button', { name: /முக்கிய உணவு/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /எலுமிச்சை சாதம்/ }));
+
+    const finalize = vi.spyOn(orderRepository, 'finalizeOrder');
+    const editor = screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }).closest('form')!;
+    fireEvent.submit(editor);
+    fireEvent.submit(editor);
+
+    await waitFor(() => {
+      expect(screen.getByText(TA.summary.pageTitle)).toBeTruthy();
+    });
+
+    expect(finalize).toHaveBeenCalledTimes(1);
+    expect((await orderRepository.listOrders()).data).toHaveLength(1);
+    expect(screen.getByText('சுரேஷ்')).toBeTruthy();
+    expect(screen.getByText(/மல்லிகை இட்லி/)).toBeTruthy();
+    expect(screen.getByText(/கொத்தமல்லி சட்னி/)).toBeTruthy();
+    expect(screen.getByText(/எலுமிச்சை சாதம்/)).toBeTruthy();
+
+    expect(screen.getByRole('button', { name: TA.summary.printPreviewButton })).toBeTruthy();
+    expect(screen.getByRole('button', { name: TA.summary.downloadHtmlButton })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: TA.summary.downloadTxtButton })).toBeNull();
+    expect(screen.getByRole('button', { name: TA.summary.shareListButton })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: TA.summary.whatsappShareButton })).toBeNull();
+
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => { });
+    fireEvent.click(screen.getByRole('button', { name: TA.summary.printPreviewButton }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    printSpy.mockRestore();
+
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', {
+      value: shareMock,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'canShare', {
+      value: () => true,
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: TA.summary.shareListButton }));
+    await waitFor(() => {
+      expect(shareMock).toHaveBeenCalledTimes(1);
+      expect(shareMock.mock.calls[0][0].files).toHaveLength(1);
+      expect(screen.getByText(TA.summary.sharedToast)).toBeTruthy();
+    });
+
+    // Return to Index page and enter Admin Portal -> created order must appear in Admin Orders tab
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.nav.backToPortalIndex) }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) }));
+    await waitFor(() => {
+      expect(screen.getByText(TA.admin.loginTitle)).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText(new RegExp('மின்னஞ்சல்')), {
+      target: { value: 'admin@kotti.in' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp('கடவுச்சொல்')), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
+
+    await waitFor(() => {
+      expect(screen.getByText(TA.admin.ordersManager.sectionTitle)).toBeTruthy();
+    });
+
+    // All created orders show in Admin Portal
+    expect(screen.getByText('சுரேஷ்')).toBeTruthy();
+    expect(screen.getByText(/அருள் மண்டபம், தஞ்சாவூர்/)).toBeTruthy();
+
+    // Admin can expand full food list for the order
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.ordersManager.viewFullListButton }));
+    expect(screen.getByText(/மல்லிகை இட்லி/)).toBeTruthy();
+  });
+
+  it('sets up a local admin account and rejects a wrong password after sign-out', async () => {
+    await renderIsolatedApp('admin', true);
+    await screen.findByRole('heading', { name: TA.admin.accountSetup });
+    const enterCredentials = (password: string) => {
+      fireEvent.change(screen.getByLabelText(/மின்னஞ்சல்/), { target: { value: 'local@kotti.in' } });
+      fireEvent.change(screen.getByLabelText(/கடவுச்சொல் \(Password\)/), { target: { value: password } });
+    };
+    enterCredentials('local-kotti-123');
+    fireEvent.change(screen.getByLabelText(new RegExp(TA.admin.setupConfirmLabel)), {
+      target: { value: 'local-kotti-123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.accountSetup }));
+    await screen.findByText(TA.admin.ordersManager.sectionTitle);
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.logoutButton }));
+    await screen.findByRole('heading', { name: TA.admin.loginTitle });
+
+    enterCredentials('incorrect-password');
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
+    await screen.findByText(TA.admin.errors.invalidCredentials);
+    expect(screen.queryByText(TA.admin.ordersManager.sectionTitle)).toBeNull();
+
+    enterCredentials('local-kotti-123');
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
+    await screen.findByText(TA.admin.ordersManager.sectionTitle);
+  });
+
+  it('asks for Email and Password in Admin Portal and lets Admin manage categories and items', async () => {
+    const { catalogRepository } = await renderIsolatedApp();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) }));
+
+    await waitFor(() => {
+      expect(screen.getByText(TA.admin.loginTitle)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
+    expect(screen.getByText(TA.admin.errors.emailRequired)).toBeTruthy();
+    expect(screen.getByText(TA.admin.errors.passwordRequired)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(new RegExp('மின்னஞ்சல்')), {
+      target: { value: 'admin@kotti.in' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp('கடவுச்சொல்')), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
+
+    await waitFor(() => {
+      expect(screen.getByText(TA.admin.ordersManager.sectionTitle)).toBeTruthy();
+    });
+    expect(screen.getByText('admin@kotti.in')).toBeTruthy();
+
+    // Switch to Categories tab and add a new category
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(TA.admin.categoriesTab) }));
+    await waitFor(() => {
+      expect(screen.getByText(TA.admin.categoryManager.sectionTitle)).toBeTruthy();
+      expect(screen.queryByRole('spinbutton')).toBeNull();
+    });
+
+    fireEvent.change(screen.getByLabelText(new RegExp(TA.admin.categoryManager.nameLabel)), {
+      target: { value: 'இரவு விருந்து' },
+    });
+    fireEvent.change(screen.getByLabelText(/ஆங்கிலப் பெயர்/), {
+      target: { value: 'Dinner Feast' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: TA.admin.categoryManager.addButton })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('இரவு விருந்து')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: TA.admin.catalog.groupsTab }));
+    const mealSelect = screen.getByLabelText(TA.admin.catalog.mealLabel) as HTMLSelectElement;
+    const mealOption = Array.from(mealSelect.options).find((option) => option.text === 'இரவு விருந்து')!;
+    fireEvent.change(mealSelect, { target: { value: mealOption.value } });
+    fireEvent.change(screen.getByLabelText(new RegExp(TA.admin.catalog.groupName)), {
+      target: { value: 'தானிய உணவுகள்' },
+    });
+    fireEvent.change(screen.getByLabelText(/ஆங்கிலப் பெயர்/), {
+      target: { value: 'Grain Dishes' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: TA.admin.catalog.addGroup }));
+    await screen.findByText('தானிய உணவுகள்');
+    const meal = (await catalogRepository.getCatalog()).categories.find((entry) => entry.id === mealOption.value)!;
+    const newGroup = meal.dishGroups!.find((group) => group.nameTa === 'தானிய உணவுகள்')!;
+    expect(meal.nameEn).toBe('Dinner Feast');
+    expect(newGroup.nameEn).toBe('Grain Dishes');
+
+    // Switch to Food Items tab and add a new food item under the new category
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(TA.admin.itemsTab) }));
+    await waitFor(() => {
+      expect(screen.getByText(TA.admin.itemManager.sectionTitle)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'இரவு விருந்து' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'காலை உணவு' }));
+    fireEvent.change(screen.getByLabelText(`இரவு விருந்து — ${TA.admin.itemManager.dishRoleLabel}`), {
+      target: { value: newGroup.id },
+    });
+
+    fireEvent.change(screen.getByLabelText(new RegExp(TA.admin.itemManager.nameLabel)), {
+      target: { value: 'மசாலா சுண்டல்' },
+    });
+    const add = screen.getByRole('button', { name: TA.admin.itemManager.addButton });
+    const photoInput = screen.getByLabelText(new RegExp(TA.admin.itemManager.photoLabel), { selector: 'input' });
+    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'முடிந்தது என மறை' })).toBeNull();
+    fireEvent.click(add);
+    expect(screen.getByText(TA.admin.itemManager.photoRequiredError)).toBeTruthy();
+    const image = new File([Uint8Array.from(atob(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3XcAAAAASUVORK5CYII=',
+    ), (character) => character.charCodeAt(0))], 'dish.png', { type: 'image/png' });
+    fireEvent.change(photoInput, { target: { files: [image] } });
+    fireEvent.click(add);
+
+    await waitFor(() => {
+      expect(screen.getByText('மசாலா சுண்டல்')).toBeTruthy();
+    });
+
+    expect((await catalogRepository.updateCategory({
+      id: meal.id,
+      dishGroups: meal.dishGroups!.filter((group) => group.id !== newGroup.id),
+    })).ok).toBe(false);
+
+    fireEvent.click(screen.getByRole('tab', { name: TA.admin.catalog.previewTab }));
+    fireEvent.click(screen.getByRole('button', { name: /இரவு விருந்து/ }));
+    fireEvent.click(screen.getByRole('button', { name: /தானிய உணவுகள்.*Grain Dishes/ }));
+    expect(screen.getByText('மசாலா சுண்டல்')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'மசாலா சுண்டல்' }));
+    fireEvent.click(screen.getByRole('tab', { name: /காலை உணவு/ }));
+    fireEvent.click(screen.getByRole('button', { name: /முக்கிய உணவு/ }));
+    const secondMealChoice = screen.getByRole('checkbox', { name: 'மசாலா சுண்டல்' });
+    expect(secondMealChoice.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(secondMealChoice);
+    expect(secondMealChoice.getAttribute('aria-checked')).toBe('true');
+
+    // Return to Index page, enter User Portal, and verify new category & item appear live
+    fireEvent.click(screen.getByRole('button', { name: TA.nav.backToPortalIndex }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: TA.nav.home })[0]);
+    await waitFor(() => {
+      expect(screen.getAllByText('இரவு விருந்து').length).toBeGreaterThanOrEqual(1);
+    });
+    // HomePage shows only categories — no raw food items or special food list before selecting a category
+    expect(screen.queryByText(TA.home.popularDishesTitle)).toBeNull();
+    expect(screen.queryByText('மசாலா சுண்டல்')).toBeNull();
+
+    // Fill customer details first (required before selecting food categories), then verify newly added item
+    fireEvent.click(screen.getAllByRole('button', { name: TA.nav.newOrder })[0]);
+    // Date quick-select chips and ready-made note chips are removed
+    expect(screen.queryByRole('button', { name: TA.orderForm.quickDateToday })).toBeNull();
+    expect(screen.queryByRole('button', { name: TA.orderForm.quickDateTomorrow })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/வாடிக்கையாளர் பெயர்/, { selector: 'input' }), {
+      target: { value: 'ரமேஷ்' },
+    });
+    fireEvent.change(screen.getByLabelText(/தொலைபேசி எண்/, { selector: 'input' }), {
+      target: { value: '9876543211' },
+    });
+    fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி \/ விசேஷ வகை/, { selector: 'input' }), {
+      target: { value: 'காதணி விழா' },
+    });
+    fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி தேதி/, { selector: 'input' }), {
+      target: { value: getTodayLocalDateString() },
+    });
+    fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி இடம் \/ முகவரி/, { selector: 'input' }), {
+      target: { value: 'மதுரை' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /2\. உணவுத் தேர்வு/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /இரவு விருந்து/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /தானிய உணவுகள்.*Grain Dishes/ }));
+    expect(screen.getByText('மசாலா சுண்டல்')).toBeTruthy();
+  });
+
+  it('builds clean Tamil text and printable HTML exports', () => {
+    const sampleOrder = {
+      id: 'ord_1',
+      orderNumber: 'RK-261207-001',
+      status: 'saved' as const,
+      customer: {
+        customerName: 'கார்த்திக்',
+        phoneNumber: '9876543210',
+        ceremonyType: 'திருமணம்',
+        eventDate: '2026-12-20',
+        eventLocation: 'மதுரை',
+        additionalNotes: '500 இலை',
+      },
+      selectedFoodIds: ['item_1'],
+      selectedFoodSnapshots: [
+        {
+          foodId: 'item_1',
+          categoryId: 'cat_1',
+          foodNameTa: 'நெய் வெண் பொங்கல்',
+          categoryNameTa: 'காலை உணவு',
+          dishRole: 'custom-grains',
+          dishGroupNameTa: 'தானிய உணவுகள்',
+        },
+      ],
+      usesSampleCatalog: false,
+      schemaVersion: 1,
+      createdAt: '2026-12-07T10:00:00.000Z',
+      updatedAt: '2026-12-07T10:00:00.000Z',
+    };
+
+    const text = formatOrderListText(sampleOrder, [], []);
+    expect(text).toContain(TA.brand.name);
+    expect(text).toContain('RK-261207-001');
+    expect(text).toContain('கார்த்திக்');
+    expect(text).toContain('நெய் வெண் பொங்கல்');
+
+    const html = buildPrintableOrderHtml(sampleOrder, [], []);
+    expect(html).toContain('தானிய உணவுகள்');
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain('RK-261207-001');
+    expect(html).toContain('நெய் வெண் பொங்கல்');
+
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    expect(document.querySelector('[data-sheet-frame]')).not.toBeNull();
+    expect(document.querySelector('[data-sheet-temple]')).not.toBeNull();
+    const rows = document.querySelectorAll('[data-sheet-dish]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelector('path, [role="checkbox"]')).toBeNull();
+  });
+});
