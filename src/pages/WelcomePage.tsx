@@ -74,34 +74,27 @@ export function WelcomePage({
       </div>
 
       <div className="welcome-top-corner-bar welcome-stagger-1">
-        <div className="welcome-status-pill">
-          <Icon name="utensils" size={14} />
-          <span>{TA.welcome.onDevice}</span>
+        <div className="welcome-theme-switch" role="group" aria-label={TA.welcome.themeLabel}>
+          <button type="button" aria-pressed={theme === 'light'} onClick={() => onChangeTheme('light')}>
+            <Icon name="sun" size={16} />
+            {TA.welcome.lightTheme}
+          </button>
+          <button type="button" aria-pressed={theme === 'dark'} onClick={() => onChangeTheme('dark')}>
+            <Icon name="moon" size={16} />
+            {TA.welcome.darkTheme}
+          </button>
         </div>
-
-        <div className="welcome-top-actions">
-          <div className="welcome-theme-switch" role="group" aria-label={TA.welcome.themeLabel}>
-            <button type="button" aria-pressed={theme === 'light'} onClick={() => onChangeTheme('light')}>
-              <Icon name="sun" size={16} />
-              {TA.welcome.lightTheme}
-            </button>
-            <button type="button" aria-pressed={theme === 'dark'} onClick={() => onChangeTheme('dark')}>
-              <Icon name="moon" size={16} />
-              {TA.welcome.darkTheme}
-            </button>
-          </div>
-          {onEnterAdminPortal ? (
-            <button
-              type="button"
-              className="welcome-admin-corner-btn"
-              onClick={onEnterAdminPortal}
-              aria-label={`${TA.welcome.adminPortalCta} — ${TA.welcome.goAdminCta}`}
-            >
-              <Icon name="lock" size={14} />
-              <span>{TA.welcome.adminPortalTitle}</span>
-            </button>
-          ) : null}
-        </div>
+        {onEnterAdminPortal ? (
+          <button
+            type="button"
+            className="welcome-admin-corner-btn"
+            onClick={onEnterAdminPortal}
+            aria-label={`${TA.welcome.adminPortalCta} — ${TA.welcome.goAdminCta}`}
+          >
+            <Icon name="lock" size={14} />
+            <span>{TA.welcome.adminPortalTitle}</span>
+          </button>
+        ) : null}
       </div>
 
       <div className="welcome-glass-container">

@@ -265,14 +265,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: .5rem;
 }
 
 .welcome-admin-corner-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 52px;
+  margin-inline-start: auto;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(253, 224, 71, 0.55);
@@ -577,19 +579,6 @@
 
 .geo-dot-gold {
   background: #f4c14f;
-}
-
-.welcome-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(34, 184, 238, 0.16);
-  border: 1px solid rgba(34, 184, 238, 0.36);
-  color: #bae6fd;
-  font-size: 0.74rem;
-  font-weight: 700;
 }
 
 .welcome-brand-hero-split {

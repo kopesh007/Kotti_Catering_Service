@@ -24,8 +24,6 @@ body:has(.app-shell-customer) { overflow-x: clip; }
   background: linear-gradient(145deg, #132340ab, #25204b91);
   border-color: #ffffff78;
 }
-.welcome-glass-stage .welcome-status-pill,
-.welcome-glass-stage .welcome-admin-corner-btn { min-height: 43px; }
 .welcome-glass-stage .welcome-admin-corner-btn { background: #302757bc; border-color: #e5d4f678; box-shadow: inset 0 1px #ffffff3d, 0 5px 14px #18113435; }
 .welcome-glass-stage .welcome-portal-subtext { color: #f0f2fa; line-height: 1.65; text-wrap: pretty; }
 .welcome-menu-glass-btn {

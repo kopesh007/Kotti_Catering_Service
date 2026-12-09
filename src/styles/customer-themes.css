@@ -1,15 +1,3 @@
-.welcome-top-corner-bar {
-  flex-wrap: wrap;
-  gap: .55rem;
-}
-
-.welcome-top-actions {
-  display: flex;
-  align-items: center;
-  gap: .55rem;
-  margin-inline-start: auto;
-}
-
 .welcome-theme-switch {
   display: flex;
   gap: 3px;
@@ -41,6 +29,22 @@
   color: #302268;
 }
 
+@media (max-width: 380px) {
+  .welcome-top-corner-bar { gap: .375rem; }
+  .welcome-theme-switch button {
+    gap: .25rem;
+    padding-inline: .4rem;
+    font-size: .72rem;
+  }
+  .welcome-theme-switch svg { width: 14px; height: 14px; }
+  .welcome-top-corner-bar .welcome-admin-corner-btn {
+    gap: .3rem;
+    padding-inline: .6rem;
+    font-size: .74rem;
+    letter-spacing: normal;
+  }
+}
+
 .welcome-glass-stage[data-theme='light'] { background: #e7edf6; }
 .welcome-glass-stage[data-theme='light'] .welcome-bg-mesh {
   background: linear-gradient(140deg, #f4faf4bd, #e5e0f1a6 70%, #e8eef4a8);
@@ -59,14 +63,13 @@
 .welcome-glass-stage[data-theme='light'] .welcome-glass-divider {
   background: linear-gradient(90deg, transparent, #b0a8cd, transparent);
 }
-.welcome-glass-stage[data-theme='light'] :is(.welcome-menu-glass-btn, .welcome-status-pill, .welcome-admin-corner-btn, .welcome-theme-switch) {
+.welcome-glass-stage[data-theme='light'] :is(.welcome-menu-glass-btn, .welcome-admin-corner-btn, .welcome-theme-switch) {
   background: #fffef7ed;
   border-color: #fff;
   color: #30285c;
   box-shadow: 0 4px 14px #2126491c;
 }
-.welcome-glass-stage[data-theme='light'] .welcome-theme-switch button,
-.welcome-glass-stage[data-theme='light'] .welcome-status-pill svg { color: inherit; }
+.welcome-glass-stage[data-theme='light'] .welcome-theme-switch button { color: inherit; }
 .welcome-glass-stage[data-theme='light'] :is(.welcome-theme-switch button:hover, .welcome-menu-glass-btn:hover) {
   background: #eae3f8;
 }
@@ -153,7 +156,7 @@
   .welcome-glass-stage[data-theme='dark'] .welcome-glass-role { color: var(--dark-accent); }
   .welcome-glass-stage[data-theme='dark'] :is(.welcome-glass-tagline, .welcome-portal-subtext) { color: var(--dark-muted); }
   .welcome-glass-stage[data-theme='dark'] :is(
-    .welcome-theme-switch, .welcome-menu-glass-btn, .welcome-admin-corner-btn, .welcome-status-pill
+    .welcome-theme-switch, .welcome-menu-glass-btn, .welcome-admin-corner-btn
   ) {
     background: #1b252df0;
     border-color: #8095a265;
