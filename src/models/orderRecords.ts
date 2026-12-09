@@ -1,4 +1,4 @@
-import type { OrderCustomerDetails, SelectedFoodSnapshot } from './order';
+import type { OrderCustomerDetails, OrderService, SelectedFoodSnapshot } from './order';
 
 function objectRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -6,11 +6,19 @@ function objectRecord(value: unknown): Record<string, unknown> {
 
 export function normalizeCustomer(value: unknown): OrderCustomerDetails {
   const customer = objectRecord(value);
+  const serviceRecord = objectRecord(customer.service);
+  const guestCount = serviceRecord.guestCount;
+  const service: OrderService | undefined = serviceRecord.type === 'labour' ? { type: 'labour' }
+    : serviceRecord.type === 'contract' ? {
+        type: 'contract',
+        ...(typeof guestCount === 'number' && Number.isSafeInteger(guestCount) && guestCount > 0 ? { guestCount } : {}),
+      } : undefined;
   const field = (key: keyof OrderCustomerDetails) => {
     const entry = customer[key];
     return typeof entry === 'string' || typeof entry === 'number' ? String(entry) : '';
   };
   return {
+    ...(service ? { service } : {}),
     customerName: field('customerName'),
     phoneNumber: field('phoneNumber'),
     ceremonyType: field('ceremonyType'),

@@ -17,13 +17,19 @@ import { DraftRepository } from '../src/storage/draftRepository';
 import { MediaRepository } from '../src/storage/mediaRepository';
 import { OrderRepository } from '../src/storage/orderRepository';
 
-async function renderIsolatedApp(initialRoute?: AppRoute, useLocalAdmin = false) {
+async function renderIsolatedApp(
+  initialRoute?: AppRoute,
+  useLocalAdmin = false,
+  onlineMode = false,
+  configureCatalog?: (catalog: CatalogRepository) => void,
+) {
   const db = new MemoryDbDriver();
   await initializeLocalDatabase(db);
 
   const orderRepository = new OrderRepository(db);
   const draftRepository = new DraftRepository(db);
   const catalogRepository = new CatalogRepository(db);
+  configureCatalog?.(catalogRepository);
   const mediaRepository = new MediaRepository(db);
 
   return {
@@ -38,6 +44,7 @@ async function renderIsolatedApp(initialRoute?: AppRoute, useLocalAdmin = false)
         catalogRepository={catalogRepository}
         mediaRepository={mediaRepository}
         onAuthenticateAdmin={useLocalAdmin ? undefined : async () => ({ error: null })}
+        onlineMode={onlineMode}
         skipDbSeed
         initialRoute={initialRoute}
       />
@@ -79,6 +86,31 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     expect(nav.textContent).not.toContain(TA.nav.summary);
   });
 
+  it('opens the welcome page during a catalog outage and retries when the menu is needed', async () => {
+    const { catalogRepository } = await renderIsolatedApp('welcome', false, true, (catalog) => {
+      vi.spyOn(catalog, 'getCatalog').mockRejectedValueOnce(new Error('Database unavailable'));
+    });
+    expect(await screen.findByText(TA.welcome.headline)).toBeTruthy();
+    expect(catalogRepository.getCatalog).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) }));
+    expect(await screen.findByText(TA.cloud.serviceUnavailable)).toBeTruthy();
+    expect(screen.queryByText(TA.cloud.networkTitle)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: TA.home.retryStorage }));
+    expect(await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+  });
+
+  it('opens the single-account admin sign-in from the index without contacting the public catalog', async () => {
+    const { catalogRepository } = await renderIsolatedApp('welcome', false, true, (catalog) => {
+      vi.spyOn(catalog, 'getCatalog').mockRejectedValue(new Error('Database unavailable'));
+    });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) }));
+    expect(await screen.findByRole('heading', { name: TA.admin.loginTitle })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: TA.admin.accountSetup })).toBeNull();
+    expect(screen.queryByRole('tab', { name: TA.admin.itemsTab })).toBeNull();
+    expect(catalogRepository.getCatalog).not.toHaveBeenCalled();
+  });
+
   it('creates an order in User Portal for download/share and shows all created orders in Admin Portal', async () => {
     const { orderRepository } = await renderIsolatedApp();
 
@@ -93,7 +125,7 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     });
 
     // Clicking Food tab before registering details is blocked and shows validation errors
-    fireEvent.click(screen.getByRole('tab', { name: /2\. உணவுத் தேர்வு/ }));
+    fireEvent.click(screen.getByRole('tab', { name: TA.orderService.serviceLabel }));
     expect(screen.getByText(TA.orderForm.fixErrorsBanner)).toBeTruthy();
     expect(screen.queryByText(TA.foodSelector.mealPickerTitle)).toBeNull();
 
@@ -117,8 +149,17 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
       target: { value: 'அருள் மண்டபம், தஞ்சாவூர்' },
     });
 
-    // After filling all details, clicking the bottom nav "உணவுகள்" button also goes straight to Food selection
+    // Even the bottom navigation must stop at the service choice.
     fireEvent.click(screen.getByRole('button', { name: TA.nav.home }));
+    expect(screen.getByRole('heading', { name: TA.orderService.title })).toBeTruthy();
+    expect(screen.queryByText(TA.foodSelector.mealPickerTitle)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.contract) }));
+    const count = screen.getByLabelText(new RegExp(TA.orderService.guestLabel));
+    fireEvent.change(count, { target: { value: '2.5' } });
+    fireEvent.click(screen.getByRole('button', { name: TA.orderService.toMeals }));
+    expect(screen.getByText(TA.orderService.guestError)).toBeTruthy();
+    fireEvent.change(count, { target: { value: '௧௫௦' } });
+    fireEvent.click(screen.getByRole('button', { name: TA.orderService.toMeals }));
     expect(screen.getByText(TA.foodSelector.mealPickerTitle)).toBeTruthy();
 
     // Bottom nav highlights the middle "உணவுகள்" button when on the food selection step
@@ -195,7 +236,10 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     });
 
     expect(finalize).toHaveBeenCalledTimes(1);
-    expect((await orderRepository.listOrders()).data).toHaveLength(1);
+    const savedOrders = (await orderRepository.listOrders()).data;
+    expect(savedOrders).toHaveLength(1);
+    expect(savedOrders?.[0].customer.service).toEqual({ type: 'contract', guestCount: 150 });
+    expect(document.querySelector('[data-sheet-service="contract"]')?.textContent).toMatch(/கான்ட்ராக்ட்.*150 பேர்/);
     expect(screen.getByText('சுரேஷ்')).toBeTruthy();
     expect(screen.getByText(/மல்லிகை இட்லி/)).toBeTruthy();
     expect(screen.getByText(/கொத்தமல்லி சட்னி/)).toBeTruthy();
@@ -239,8 +283,8 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
       expect(screen.getByText(TA.admin.loginTitle)).toBeTruthy();
     });
 
-    fireEvent.change(screen.getByLabelText(new RegExp('மின்னஞ்சல்')), {
-      target: { value: 'admin@kotti.in' },
+    fireEvent.change(screen.getByLabelText(new RegExp(TA.cloud.adminIdLabel)), {
+      target: { value: 'admin@Kotti' },
     });
     fireEvent.change(screen.getByLabelText(new RegExp('கடவுச்சொல்')), {
       target: { value: 'secret123' },
@@ -300,11 +344,11 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     });
 
     fireEvent.click(screen.getByRole('button', { name: TA.admin.loginSubmitButton }));
-    expect(screen.getByText(TA.admin.errors.emailRequired)).toBeTruthy();
+    expect(screen.getByText(TA.cloud.adminIdRequired)).toBeTruthy();
     expect(screen.getByText(TA.admin.errors.passwordRequired)).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(new RegExp('மின்னஞ்சல்')), {
-      target: { value: 'admin@kotti.in' },
+    fireEvent.change(screen.getByLabelText(new RegExp(TA.cloud.adminIdLabel)), {
+      target: { value: 'admin@Kotti' },
     });
     fireEvent.change(screen.getByLabelText(new RegExp('கடவுச்சொல்')), {
       target: { value: 'secret123' },
@@ -314,7 +358,7 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     await waitFor(() => {
       expect(screen.getByText(TA.admin.ordersManager.sectionTitle)).toBeTruthy();
     });
-    expect(screen.getByText('admin@kotti.in')).toBeTruthy();
+    expect(screen.getByText('admin@Kotti')).toBeTruthy();
 
     // Switch to Categories tab and add a new category
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(TA.admin.categoriesTab) }));
@@ -443,7 +487,9 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     fireEvent.change(screen.getByLabelText(/நிகழ்ச்சி இடம் \/ முகவரி/, { selector: 'input' }), {
       target: { value: 'மதுரை' },
     });
-    fireEvent.click(screen.getByRole('tab', { name: /2\. உணவுத் தேர்வு/ }));
+    fireEvent.click(screen.getByRole('button', { name: TA.orderService.toService }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.labour) }));
+    expect(screen.queryByLabelText(new RegExp(TA.orderService.guestLabel))).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: /இரவு விருந்து/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: /தானிய உணவுகள்.*Grain Dishes/ }));
     expect(screen.getByText('மசாலா சுண்டல்')).toBeTruthy();
@@ -494,6 +540,15 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     const document = new DOMParser().parseFromString(html, 'text/html');
     expect(document.querySelector('[data-sheet-frame]')).not.toBeNull();
     expect(document.querySelector('[data-sheet-temple]')).not.toBeNull();
+    expect(document.querySelector('[data-sheet-service]')).toBeNull();
+
+    const labourHtml = buildPrintableOrderHtml({
+      ...sampleOrder,
+      customer: { ...sampleOrder.customer, service: { type: 'labour' } },
+    }, [], []);
+    const labourBadge = new DOMParser().parseFromString(labourHtml, 'text/html').querySelector('[data-sheet-service="labour"]');
+    expect(labourBadge?.textContent).toContain(TA.orderService.labour);
+    expect(labourBadge?.textContent).not.toContain('பேர்');
     const rows = document.querySelectorAll('[data-sheet-dish]');
     expect(rows).toHaveLength(1);
     expect(rows[0].querySelector('path, [role="checkbox"]')).toBeNull();

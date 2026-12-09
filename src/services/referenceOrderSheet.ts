@@ -79,7 +79,7 @@ function noteLines(note: string): string[] {
 }
 
 function canUseImage(src: string): boolean {
-  return /^(data:image\/|blob:|\.\/images\/|\/images\/)/i.test(src);
+  return /^(data:image\/|blob:|\.\/images\/|\/images\/|https:\/\/res\.cloudinary\.com\/[a-z0-9_-]+\/image\/upload\/)/i.test(src);
 }
 
 type Meal = GroupedSelectedFood;
@@ -169,6 +169,17 @@ export function buildReferenceOrderSheet(
   const providedLogo = images[ORDER_SHEET_LOGO_KEY];
   const logo = providedLogo && canUseImage(providedLogo) ? providedLogo : ORDER_SHEET_LOGO;
   const details = order.customer;
+  const service = details.service;
+  const serviceLabels = TA.orderService;
+  const serviceName = service?.type === 'contract' ? serviceLabels.contract
+    : service?.type === 'labour' ? serviceLabels.labour : '';
+  const guestLabel = service?.type === 'contract' && service.guestCount ? serviceLabels.guestDisplay(service.guestCount) : '';
+  const serviceLabel = serviceName ? [serviceLabels.serviceLabel, serviceName, guestLabel].filter(Boolean).join(' · ') : '';
+  const badgeInk = service?.type === 'contract' ? PALETTE.blue : PALETTE.teal;
+  const badgeBackground = service?.type === 'contract' ? '#e6f0fa' : '#e5f4ef';
+  const badgeWidth = Math.min(CONTENT_WIDTH / 2, Math.ceil(estimateWidth(serviceLabel, 21, true) + 38));
+  const badgeX = WIDTH - MARGIN - badgeWidth;
+  const accessibleTitle = [TA.brand.name, TA.summary.pageTitle, order.orderNumber, serviceLabel].filter(Boolean).join(' · ');
   const notes = noteLines(details.additionalNotes ? `${TA.summary.notesField} · ${details.additionalNotes}` : '');
   const infoY = 235;
   const infoHeight = 143 + notes.length * 27 + (notes.length ? 12 : 0);
@@ -203,7 +214,7 @@ export function buildReferenceOrderSheet(
   const height = templeY + 109 + FRAME_INSET + 17;
   const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}"
       font-family="${FONT_FAMILY}" role="img" aria-labelledby="${titleId}">
-    <title id="${titleId}">${escapeMarkup(TA.brand.name)} · ${escapeMarkup(TA.summary.pageTitle)} · ${escapeMarkup(order.orderNumber)}</title>
+    <title id="${titleId}">${escapeMarkup(accessibleTitle)}</title>
     <rect width="${WIDTH}" height="${height}" fill="${PALETTE.white}"/>
     <rect data-sheet-frame="" x="${FRAME_INSET}" y="${FRAME_INSET}"
       width="${WIDTH - 2 * FRAME_INSET}" height="${height - 2 * FRAME_INSET}"
@@ -218,6 +229,10 @@ export function buildReferenceOrderSheet(
     ${text(TA.brand.name, MARGIN + 102, 84, 34, CONTENT_WIDTH - 102, { bold: true })}
     ${text(TA.brand.role, MARGIN + 102, 114, 21, CONTENT_WIDTH - 102, { color: PALETTE.teal, bold: true })}
     ${text(TA.brand.tagline, MARGIN + 102, 142, 18, CONTENT_WIDTH - 102, { color: PALETTE.muted })}
+    ${serviceLabel ? `<g data-sheet-service="${service?.type}">
+      <rect x="${badgeX}" y="148" width="${badgeWidth}" height="37" rx="10" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
+      ${text(serviceLabel, badgeX + 18, 174, 21, badgeWidth - 36, { color: badgeInk, bold: true })}
+    </g>` : ''}
     ${text('உணவுப் பட்டியல்', MARGIN, 206, 35, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
     ${text(`${TA.summary.orderRefLabel} ${order.orderNumber}`, WIDTH - MARGIN, 205, 19, CONTENT_WIDTH / 2 - 10,
       { color: PALETTE.muted, end: true })}

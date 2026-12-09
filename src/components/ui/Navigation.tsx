@@ -1,3 +1,4 @@
+import type { OrderEditorStep } from '../../models/order';
 import { TA } from '../../i18n/ta';
 import { Icon, type IconName } from './Icon';
 
@@ -69,7 +70,7 @@ export function UserBottomNav({
   onNavigate,
 }: {
   activeRoute: AppRoute;
-  activeEditorStep?: 'details' | 'food';
+  activeEditorStep?: OrderEditorStep;
   foodSelection?: { count: number; onEditDetails: () => void };
   onNavigate: (route: AppRoute) => void;
 }) {

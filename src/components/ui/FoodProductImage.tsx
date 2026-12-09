@@ -85,6 +85,7 @@ export function FoodProductImage({
   return (
     <div className={`food-thumb ${SIZE_CLASS[size]} ${className ?? ''}`.trim()}>
       <img
+        crossOrigin={resolvedUrl.startsWith('https://res.cloudinary.com/') ? 'anonymous' : undefined}
         src={resolvedUrl}
         alt={alt}
         className="food-real-img"

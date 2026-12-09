@@ -205,6 +205,131 @@ body:has(.app-shell-customer) { overflow-x: clip; }
 .app-shell-customer .field-label { color: var(--customer-ink); }
 .app-shell-customer .field-label-row { gap: 3px 6px; justify-content: flex-start; }
 .customer-details-actions { display: flex; justify-content: flex-end; }
+.app-shell-customer:has(.customer-service-scene) {
+  isolation: isolate;
+  background: #17232a;
+}
+.app-shell-customer:has(.customer-service-scene) .app-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.app-shell-customer:has(.customer-service-scene) .app-header {
+  background: #ffffffe0;
+  backdrop-filter: blur(14px);
+}
+.customer-service-photo, .customer-service-scene::before {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.customer-service-photo {
+  z-index: -2;
+  object-fit: cover;
+  object-position: center 46%;
+}
+.customer-service-scene::before {
+  z-index: -1;
+  content: "";
+  background: linear-gradient(90deg, #172028ee 0%, #18252dce 38%, #1c282c26 78%);
+}
+.customer-service-scene[data-stage="guests"]::before {
+  background: linear-gradient(90deg, #102533f2 0%, #173445dc 36%, #25415333 76%);
+}
+.customer-service-panel {
+  width: min(100%, 36rem);
+  gap: clamp(1rem, 2.4vw, 1.55rem);
+  padding: 1rem 0;
+  animation: customer-service-enter 240ms ease-out both;
+}
+.customer-service-panel .section-heading {
+  margin: 0;
+  font-size: clamp(1.4rem, 3.8vw, 2.4rem);
+  color: #fff;
+  text-wrap: balance;
+  text-shadow: 0 2px 12px #101820a3;
+}
+@keyframes customer-service-enter {
+  from { opacity: .65; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.customer-service-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: .8rem;
+}
+.customer-service-option {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  min-height: 88px;
+  padding: .9rem;
+  text-align: start;
+  border: 1px solid #dcd1f6;
+  border-radius: 14px;
+  background: #f7f3fff0;
+  backdrop-filter: blur(12px);
+  color: var(--customer-violet);
+  font: inherit;
+  cursor: pointer;
+  transition: box-shadow .16s ease, transform .16s ease;
+}
+.customer-service-option[data-service="labour"] { background: #edf9f5ed; border-color: #c7e6da; color: var(--customer-teal); }
+.customer-service-option:hover { box-shadow: 0 5px 15px #2839661f; transform: translateY(-2px); }
+.customer-service-option:active { transform: translateY(0); }
+.customer-service-option[aria-pressed="true"] { border-color: currentColor; }
+.customer-service-option:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.customer-service-option strong, .customer-service-option small { display: block; }
+.customer-service-option small { margin-top: .2rem; color: var(--customer-muted); }
+.customer-service-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+}
+.customer-service-actions, .customer-meal-service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  flex-wrap: wrap;
+}
+.customer-service-panel .field-group { width: min(100%, 24rem); }
+.customer-service-panel #order-guest-count {
+  min-height: 3.45rem;
+  background: #ffffffe8;
+  backdrop-filter: blur(12px);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell-customer .customer-service-panel .field-label { color: #f3f7fa; }
+.customer-service-panel :is(.field-required, .field-error) { color: #ffd1dc; }
+@media (max-width: 680px) {
+  .app-shell-customer:has(.customer-service-scene) .app-main { justify-content: flex-start; }
+  .customer-service-photo { object-position: 67% center; }
+  .customer-service-scene::before {
+    background: linear-gradient(180deg, #18242b75 0%, #18242bdb 40%, #18242bef 100%);
+  }
+  .customer-service-scene[data-stage="guests"]::before {
+    background: linear-gradient(180deg, #12314445 0%, #123144d9 42%, #102433f5 100%);
+  }
+  .customer-service-panel { padding-top: clamp(3rem, 17vw, 7rem); }
+  .customer-service-scene[data-stage="guests"] .customer-service-panel { padding-top: clamp(4.25rem, 23vw, 8rem); }
+}
+@media (max-width: 380px) {
+  .customer-service-actions > .btn { font-size: .85rem; }
+}
+.customer-service-details { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .customer-service-panel { animation: none; }
+  .customer-service-option { transition: none; }
+  .customer-service-option:hover { transform: none; }
+}
 .app-shell-customer .meal-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .app-shell-customer .meal-category-card, .app-shell-customer .food-card-btn {
   border: 1px solid #dedfeb;

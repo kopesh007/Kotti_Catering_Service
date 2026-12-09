@@ -1,3 +1,4 @@
+import { OrderServiceDetails } from '../components/order/OrderServiceStep';
 import { useState } from 'react';
 import { OrderSummaryCard } from '../components/order/OrderSummaryCard';
 import { Button } from '../components/ui/Button';
@@ -101,6 +102,8 @@ export function OrderSummaryPage({
           <span>{TA.summary.goHomeButton}</span>
         </Button>
       </div>
+
+      {order.customer.service ? <div className="no-print"><OrderServiceDetails service={order.customer.service} /></div> : null}
 
       {savedBanner ? (
         <div className="no-print">

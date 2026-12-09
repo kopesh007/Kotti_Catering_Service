@@ -16,3 +16,10 @@ The catalog repository reads older items with a single `categoryId` and newer it
 The draft repository recognizes the previous `active_draft` ID in addition to per-order IDs. The order repository reserves a unique daily reference and removes the finalized draft in the same IndexedDB transaction as the order save. Order snapshots preserve the meal and dish names printed at the time of the order.
 
 On first use, the database seeds a sample catalog. Upgrades retain existing catalog edits and intentionally empty catalogs. The legacy browser migration imports earlier saved orders and the local admin credential when the corresponding IndexedDB records are absent.
+
+
+## Online storage
+
+MongoDB holds the shared catalog, the single admin account, sessions, and customer submissions. The catalog is versioned and changes commit atomically. Cloudinary serves the food photos, and MongoDB stores their URLs.
+
+IndexedDB retains unsent drafts, the device-held token required to reopen an order, and local reference data. The web app reads the active catalog from MongoDB and confirms a submission with the server before generating the saved summary. Earlier browser-only records remain available for authorized migration.

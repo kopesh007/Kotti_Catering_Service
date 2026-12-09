@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_FOOD_CATEGORIES, SAMPLE_FOOD_ITEMS } from '../src/data/sampleCatalog';
 import { initializeLocalDatabase } from '../src/db/createDatabase';
 import type { DbResult, LocalDbDriver } from '../src/db/dbDriver';
 import { MemoryDbDriver } from '../src/db/memoryDbDriver';
 import { DB_STORES } from '../src/db/schema';
 import { createOrUpdateOrder, groupOrderFoodByCategory } from '../src/services/orderService';
+import { CloudOrderService } from '../src/storage/cloudOrderService';
 import { CatalogRepository } from '../src/storage/catalogRepository';
 import { DraftRepository } from '../src/storage/draftRepository';
 import { MediaRepository } from '../src/storage/mediaRepository';
@@ -131,6 +132,39 @@ describe('Local DB (IndexedDB / MemoryDbDriver) repositories & media assets', ()
     expect((await drafts.saveDraft(draft)).errorCode).toBe('DRAFT_FINALIZED');
     expect((await drafts.loadDraft()).data).toBeNull();
     expect((await orders.listOrders()).data).toHaveLength(1);
+  });
+
+  it('requires a cloud response before saving and retries with the same order owner', async () => {
+    const db = new MemoryDbDriver();
+    const cloud = new CloudOrderService(db);
+    const repository = new OrderRepository(db, cloud);
+    const order = createOrUpdateOrder({
+      existingOrderCount: 0,
+      customer: {
+        customerName: 'செந்தில்', phoneNumber: '9876543210', ceremonyType: 'திருமணம்',
+        eventDate: '2027-02-01', eventLocation: 'திருச்சி', additionalNotes: '', service: { type: 'labour' },
+      },
+      selectedFoodIds: SAMPLE_FOOD_ITEMS.slice(0, 3).map(({ id }) => id),
+      categories: SAMPLE_FOOD_CATEGORIES,
+      items: SAMPLE_FOOD_ITEMS,
+      usesSampleCatalog: true,
+    });
+    order.id = `order_${crypto.randomUUID()}`;
+    const upload = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Offline'))
+      .mockImplementationOnce(async (_, init) => {
+        const submitted = JSON.parse(String(init?.body)).order;
+        return Response.json({ ok: true, data: { ...order, ...submitted } }, { status: 201 });
+      });
+    try {
+      expect((await repository.finalizeOrder(order, 'draft_cloud_retry')).ok).toBe(false);
+      expect((await repository.listOrders()).data).toHaveLength(0);
+      const saved = (await repository.finalizeOrder(order, 'draft_cloud_retry')).data!;
+      expect(saved.orderNumber).toMatch(/-[A-F0-9]{12}$/);
+      const owners = upload.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).owner);
+      expect(owners[0]).toBe(owners[1]);
+    } finally {
+      upload.mockRestore();
+    }
   });
 
   it('keeps an existing order’s missing dishes and rejects a stale edit', async () => {

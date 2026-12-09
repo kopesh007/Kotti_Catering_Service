@@ -1,5 +1,5 @@
 import { TA } from '../i18n/ta';
-import type { OrderCustomerDetails, OrderValidationErrors } from '../models/order';
+import type { OrderCustomerDetails, OrderService, OrderValidationErrors } from '../models/order';
 
 export function getTodayLocalDateString(now: Date = new Date()): string {
   const year = now.getFullYear();
@@ -86,6 +86,18 @@ export function validateOrderDetails(
     isValid: Object.keys(errors).length === 0,
     errors,
   };
+}
+
+export function parseGuestCount(input: string): number | undefined {
+  const digits = input.trim().replace(/[௦-௯]/g, (digit) => String(digit.charCodeAt(0) - 0x0BE6));
+  if (!/^\d+$/.test(digits)) return undefined;
+  const count = Number(digits);
+  return Number.isSafeInteger(count) && count > 0 ? count : undefined;
+}
+
+export function isOrderServiceReady(service: OrderService | undefined): boolean {
+  return service?.type === 'labour' || (service?.type === 'contract' &&
+    Number.isSafeInteger(service.guestCount) && (service.guestCount ?? 0) > 0);
 }
 
 export const MIN_ORDER_FOOD_ITEMS = 3;

@@ -89,14 +89,14 @@ export class CatalogRepository {
     };
   }
 
-  async createCategory(input: CreateFoodCategoryInput): Promise<DbResult<FoodCategory>> {
+  async createCategory(input: CreateFoodCategoryInput, existingId?: EntityId): Promise<DbResult<FoodCategory>> {
     const existingRes = await this.db.getAll<FoodCategory>(DB_STORES.CATEGORIES);
     if (!existingRes.ok) return { ok: false, errorCode: existingRes.errorCode, errorMessage: existingRes.errorMessage };
     const lastSortOrder = (existingRes.data ?? []).reduce((latest, item) => Math.max(latest, item.sortOrder), 0);
     const now = nowIsoString();
 
     const category: FoodCategory = {
-      id: createStableId('cat'),
+      id: existingId ?? createStableId('cat'),
       nameTa: input.nameTa.trim(),
       nameEn: input.nameEn?.trim() || undefined,
       descriptionTa: input.descriptionTa?.trim() || undefined,
@@ -203,7 +203,7 @@ export class CatalogRepository {
     };
   }
 
-  async createFoodItem(input: CreateFoodItemInput): Promise<DbResult<FoodItem>> {
+  async createFoodItem(input: CreateFoodItemInput, existingId?: EntityId): Promise<DbResult<FoodItem>> {
     if (!input.nameTa.trim()) return { ok: false, errorMessage: TA.admin.itemManager.nameRequiredError };
     if (input.photo && (!input.photo.type.startsWith('image/') || !input.photo.size)) {
       return { ok: false, errorMessage: TA.admin.itemManager.imageUploadFailedError };
@@ -223,7 +223,7 @@ export class CatalogRepository {
 
     const asset = input.photo && createImageAsset(input.photo, input.photo.name);
     const item: FoodItem = {
-      id: createStableId('item'),
+      id: existingId ?? createStableId('item'),
       ...assignments.data[0],
       mealAssignments: input.mealAssignments ? assignments.data : undefined,
       nameTa: input.nameTa.trim(),

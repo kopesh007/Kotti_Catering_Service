@@ -76,6 +76,7 @@ export function createOrUpdateOrder(params: {
   );
 
   const sanitizedCustomer: OrderCustomerDetails = {
+    ...(params.customer.service ? { service: params.customer.service } : {}),
     customerName: params.customer.customerName.trim(),
     phoneNumber: normalizePhoneNumber(params.customer.phoneNumber),
     ceremonyType: params.customer.ceremonyType.trim(),

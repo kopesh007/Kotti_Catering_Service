@@ -3,7 +3,14 @@ import type { DishRole } from './foodItem';
 
 export type OrderStatus = 'draft' | 'saved';
 
+export type OrderEditorStep = 'details' | 'service' | 'guests' | 'food';
+
+export type OrderService =
+  | { type: 'contract'; guestCount?: number }
+  | { type: 'labour' };
+
 export interface OrderCustomerDetails {
+  service?: OrderService;
   customerName: string;
   phoneNumber: string;
   ceremonyType: string;

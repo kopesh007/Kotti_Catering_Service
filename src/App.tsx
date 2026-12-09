@@ -8,7 +8,8 @@ import { ensureDatabaseReady } from './db/createDatabase';
 import { TA } from './i18n/ta';
 import { createStableId, type EntityId } from './models/common';
 import type { DishRole } from './models/foodItem';
-import type { CateringOrder, OrderCustomerDetails, OrderDraft } from './models/order';
+import { cloudRequest, listAdminCloudOrders } from './services/cloudApi';
+import type { CateringOrder, OrderCustomerDetails, OrderDraft, OrderEditorStep } from './models/order';
 import { AdminPortalPage } from './pages/AdminPortalPage';
 import { HomePage } from './pages/HomePage';
 import { OrderEditorPage } from './pages/OrderEditorPage';
@@ -17,6 +18,7 @@ import { WelcomePage } from './pages/WelcomePage';
 import { createOrUpdateOrder } from './services/orderService';
 import {
   createEmptyCustomerDetails,
+  isOrderServiceReady,
   MIN_ORDER_FOOD_ITEMS,
   validateOrderDetails,
 } from './services/orderValidation';
@@ -39,6 +41,7 @@ export interface AppDependencies {
     email: string,
     password: string
   ) => Promise<{ error: string | null }>;
+  onlineMode?: boolean;
   skipDbSeed?: boolean;
   initialRoute?: AppRoute;
 }
@@ -78,7 +81,7 @@ interface ActiveOrderSession {
   draftId?: EntityId;
   editingOrderId: EntityId | null;
   editingOrderUpdatedAt?: string;
-  editorStep: 'details' | 'food';
+  editorStep: OrderEditorStep;
   editorCategoryId: EntityId | 'all';
   editorDishRole: DishRole | null;
   editorFoodPreview: boolean;
@@ -93,16 +96,21 @@ function readActiveOrderSession(): ActiveOrderSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ActiveOrderSession>;
     if (!parsed || !parsed.customer) return null;
+    const customer = normalizeCustomer(parsed.customer);
+    const step = parsed.editorStep;
+    const editorStep = step === 'food' && isOrderServiceReady(customer.service) ? step
+      : step === 'guests' && customer.service?.type === 'contract' ? step
+      : step === 'service' || step === 'food' ? 'service' : 'details';
     return {
       route: parsed.route === 'order-editor' ? 'order-editor' : 'welcome',
       draftId: typeof parsed.draftId === 'string' ? parsed.draftId : undefined,
       editingOrderId: typeof parsed.editingOrderId === 'string' ? parsed.editingOrderId : null,
       editingOrderUpdatedAt: typeof parsed.editingOrderUpdatedAt === 'string' ? parsed.editingOrderUpdatedAt : undefined,
-      editorStep: parsed.editorStep === 'food' ? 'food' : 'details',
+      editorStep,
       editorCategoryId: typeof parsed.editorCategoryId === 'string' ? parsed.editorCategoryId : 'all',
       editorDishRole: typeof parsed.editorDishRole === 'string' ? parsed.editorDishRole : null,
       editorFoodPreview: Boolean(parsed.editorFoodPreview),
-      customer: normalizeCustomer(parsed.customer),
+      customer,
       selectedFoodIds: normalizeSelection(parsed.selectedFoodIds),
     };
   } catch {
@@ -152,6 +160,7 @@ export function App({
   catalogRepository = defaultCatalogRepository,
   mediaRepository = defaultMediaRepository,
   onAuthenticateAdmin,
+  onlineMode = false,
   skipDbSeed = false,
   initialRoute,
 }: AppDependencies) {
@@ -165,7 +174,7 @@ export function App({
   );
 
   const [catalog, setCatalog] = useState<CatalogSnapshot>(() =>
-    catalogRepository.getSyncSampleCatalog()
+    onlineMode ? { categories: [], items: [], isSampleOnly: false } : catalogRepository.getSyncSampleCatalog()
   );
   const [route, setRoute] = useState<AppRoute>(
     () =>
@@ -177,17 +186,20 @@ export function App({
   const [orders, setOrders] = useState<CateringOrder[]>([]);
   const [startupState, setStartupState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [startupAttempt, setStartupAttempt] = useState(0);
+  const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const requiresCloudCatalog = onlineMode && (route === 'home' || route === 'order-editor' || route === 'summary');
   const [storageError, setStorageError] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<OrderDraft | null>(null);
   const [draftId, setDraftId] = useState<EntityId>(() => initialSession
-    ? initialSession.draftId ?? ACTIVE_DRAFT_ROW_ID
+    ? initialSession.draftId ?? (onlineMode ? createStableId('draft') : ACTIVE_DRAFT_ROW_ID)
     : createStableId('draft'));
 
   const [editingOrderId, setEditingOrderId] = useState<EntityId | null>(
     () => initialSession?.editingOrderId ?? null
   );
   const [editingOrderUpdatedAt, setEditingOrderUpdatedAt] = useState(initialSession?.editingOrderUpdatedAt);
-  const [editorStep, setEditorStep] = useState<'details' | 'food'>(
+  const [editorStep, setEditorStep] = useState<OrderEditorStep>(
     () => initialSession?.editorStep ?? 'details'
   );
   const [editorCategoryId, setEditorCategoryId] = useState<EntityId | 'all'>(
@@ -199,7 +211,6 @@ export function App({
   const [editorFoodPreview, setEditorFoodPreview] = useState(
     () => initialSession?.editorFoodPreview ?? false
   );
-  const [editorInitialCatId, setEditorInitialCatId] = useState<EntityId | 'all'>('all');
   const [draftCustomer, setDraftCustomer] = useState<OrderCustomerDetails>(
     () => initialSession?.customer ?? createEmptyCustomerDetails()
   );
@@ -212,9 +223,24 @@ export function App({
   const savingOrder = useRef(false);
   const draftWrite = useRef(Promise.resolve());
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [adminOrders, setAdminOrders] = useState<CateringOrder[]>([]);
   useEffect(() => {
     if (route !== 'admin') setAdminEmail(null);
   }, [route]);
+
+  useEffect(() => {
+    if (!requiresCloudCatalog) return;
+    let active = true;
+    setCatalogState('loading');
+    void catalogRepository.getCatalog({ includeInactive: false }).then((snapshot) => {
+      if (!active) return;
+      setCatalog(snapshot);
+      setCatalogState('ready');
+    }).catch(() => {
+      if (active) setCatalogState('failed');
+    });
+    return () => { active = false; };
+  }, [catalogRepository, requiresCloudCatalog, catalogAttempt]);
 
   const refreshUserCatalog = useCallback(async () => {
     try {
@@ -234,12 +260,38 @@ export function App({
     }
   }, [orderRepository]);
 
+  const refreshAdminOrders = useCallback(async () => {
+    if (!onlineMode) {
+      await refreshOrders();
+      return;
+    }
+    const result = await listAdminCloudOrders();
+    if (result.ok && result.data) {
+      setAdminOrders(result.data);
+      setStorageError(null);
+    } else {
+      setStorageError(TA.home.storageUnavailable);
+    }
+  }, [onlineMode, refreshOrders]);
+
+  useEffect(() => {
+    if (!onlineMode || !adminEmail) return;
+    const refresh = () => { void refreshAdminOrders(); };
+    const interval = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [onlineMode, adminEmail, refreshAdminOrders]);
+
   const navStateRef = useRef({
     route,
     editorStep,
     editorCategoryId,
     editorDishRole,
     editorFoodPreview,
+    serviceType: draftCustomer.service?.type,
   });
   navStateRef.current = {
     route,
@@ -247,6 +299,7 @@ export function App({
     editorCategoryId,
     editorDishRole,
     editorFoodPreview,
+    serviceType: draftCustomer.service?.type,
   };
 
   const pushHistoryGuard = useCallback(() => {
@@ -258,7 +311,7 @@ export function App({
     }
   }, [initialRoute]);
 
-  // Hydrate catalog, orders, and drafts from Local IndexedDB on startup
+  // Restore draft and order state independently of the published catalog.
   useEffect(() => {
     let active = true;
     async function hydrateFromDb() {
@@ -266,18 +319,22 @@ export function App({
         await ensureDatabaseReady();
       }
       const [loadedCatalog, ordersRes, draftRes] = await Promise.all([
-        catalogRepository.getCatalog({ includeInactive: false }),
+        onlineMode ? Promise.resolve(null) : catalogRepository.getCatalog({ includeInactive: false }),
         orderRepository.listOrders(),
         draftRepository.loadDraft(),
       ]);
       if (!active) return;
       if (!ordersRes.ok || !draftRes.ok) throw new Error(TA.home.storageUnavailable);
 
-      setCatalog(loadedCatalog);
+      if (loadedCatalog) setCatalog(loadedCatalog);
       if (ordersRes.ok && ordersRes.data) {
         setOrders(ordersRes.data);
         if (initialSummaryId) {
-          const previousSummary = ordersRes.data.find((order) => order.id === initialSummaryId) ?? null;
+          const remote = onlineMode ? await orderRepository.getOrderById(initialSummaryId) : null;
+          if (!active) return;
+          if (remote && !remote.ok) throw new Error(TA.cloud.networkRequired);
+          const previousSummary = remote ? remote.data ?? null
+            : ordersRes.data.find((order) => order.id === initialSummaryId) ?? null;
           setActiveSummaryOrder(previousSummary);
           if (!previousSummary) rememberSummary(null);
         }
@@ -297,7 +354,7 @@ export function App({
     return () => {
       active = false;
     };
-  }, [catalogRepository, orderRepository, draftRepository, skipDbSeed, startupAttempt, initialSummaryId]);
+  }, [catalogRepository, orderRepository, draftRepository, skipDbSeed, startupAttempt, initialSummaryId, onlineMode]);
 
   // Sync active order session to sessionStorage immediately (survives page refresh until session ends)
   useEffect(() => {
@@ -379,7 +436,11 @@ export function App({
           setEditorCategoryId('all');
           return;
         }
-        setEditorStep('details');
+        setEditorStep(cur.serviceType === 'contract' ? 'guests' : 'service');
+        return;
+      }
+      if (cur.route === 'order-editor' && (cur.editorStep === 'guests' || cur.editorStep === 'service')) {
+        setEditorStep(cur.editorStep === 'guests' ? 'service' : 'details');
         return;
       }
 
@@ -440,9 +501,13 @@ export function App({
     setRoute(nextRoute);
   };
 
-  const handleStepChange = (next: 'details' | 'food') => {
+  const handleStepChange = (next: OrderEditorStep) => {
     if (savingOrder.current) return;
-    if (next === 'food' && editorStep !== 'food') {
+    if (next !== editorStep && (
+      (next === 'service' && editorStep === 'details') ||
+      (next === 'guests' && editorStep === 'service') ||
+      (next === 'food' && editorStep !== 'food')
+    )) {
       pushHistoryGuard();
     }
     setEditorStep(next);
@@ -472,10 +537,7 @@ export function App({
     setEditorFoodPreview(next);
   };
 
-  const startFreshOrder = (
-    preselectedFoodIds: EntityId[] = [],
-    initialCategoryId: EntityId | 'all' = 'all'
-  ) => {
+  const startFreshOrder = (preselectedFoodIds: EntityId[] = []) => {
     setDraftId(createStableId('draft'));
     setEditingOrderId(null);
     setEditingOrderUpdatedAt(undefined);
@@ -483,7 +545,6 @@ export function App({
     setEditorCategoryId('all');
     setEditorDishRole(null);
     setEditorFoodPreview(false);
-    setEditorInitialCatId(initialCategoryId);
     setDraftCustomer(createEmptyCustomerDetails());
     setDraftFoodIds(preselectedFoodIds);
     navigateToPortal('order-editor');
@@ -494,14 +555,13 @@ export function App({
       startFreshOrder();
       return;
     }
-    setDraftId(activeDraft.draftId ?? ACTIVE_DRAFT_ROW_ID);
+    setDraftId(activeDraft.draftId ?? (onlineMode ? createStableId('draft') : ACTIVE_DRAFT_ROW_ID));
     setEditingOrderId(activeDraft.editingOrderId);
     setEditingOrderUpdatedAt(activeDraft.editingOrderUpdatedAt);
     setEditorStep('details');
     setEditorCategoryId('all');
     setEditorDishRole(null);
     setEditorFoodPreview(false);
-    setEditorInitialCatId('all');
     setDraftCustomer(activeDraft.customer);
     setDraftFoodIds(activeDraft.selectedFoodIds);
     navigateToPortal('order-editor');
@@ -526,7 +586,6 @@ export function App({
     setEditorCategoryId('all');
     setEditorDishRole(null);
     setEditorFoodPreview(false);
-    setEditorInitialCatId('all');
     setDraftCustomer({ ...order.customer });
     setDraftFoodIds([...order.selectedFoodIds]);
     navigateToPortal('order-editor');
@@ -537,6 +596,10 @@ export function App({
     selectedFoodIds: EntityId[]
   ) => {
     if (savingOrder.current) return;
+    if (!isOrderServiceReady(customer.service)) {
+      setEditorStep('service');
+      return;
+    }
     savingOrder.current = true;
     setIsSavingOrder(true);
     try {
@@ -565,6 +628,11 @@ export function App({
         usesSampleCatalog: latestCatalog.isSampleOnly,
       });
 
+      if (onlineMode && !existing?.data) {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(draftId));
+        const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        builtOrder.id = `order_${hex.slice(0, 32)}`;
+      }
       if (builtOrder.selectedFoodIds.length < MIN_ORDER_FOOD_ITEMS) {
         setStorageError(TA.orderForm.minimumFoods);
         return;
@@ -602,6 +670,18 @@ export function App({
   };
 
   const handleDeleteOrder = async (orderId: string): Promise<boolean> => {
+    if (onlineMode) {
+      try {
+        const result = await cloudRequest('admin-orders', { method: 'DELETE' }, { id: orderId });
+        if (!result.ok) throw new Error('Cloud order delete failed.');
+        setAdminOrders((current) => current.filter(({ id }) => id !== orderId));
+        await orderRepository.deleteOrder(orderId);
+        return true;
+      } catch {
+        setStorageError(TA.home.storageUnavailable);
+        return false;
+      }
+    }
     const res = await orderRepository.deleteOrder(orderId);
     if (!res.ok) {
       setStorageError(res.errorMessage ?? TA.home.storageUnavailable);
@@ -614,7 +694,8 @@ export function App({
     return true;
   };
 
-  if (startupState !== 'ready') {
+  const canShowEntryPage = onlineMode && (route === 'welcome' || route === 'admin');
+  if (!canShowEntryPage && startupState !== 'ready') {
     return (
       <main className="app-main section-stack" aria-busy={startupState === 'loading'}>
         {startupState === 'loading' ? <p role="status">{TA.app.loading}</p> : (
@@ -665,17 +746,33 @@ export function App({
             adminAuthService={adminAuthService}
             catalogRepository={catalogRepository}
             mediaRepository={mediaRepository}
-            orders={orders}
-            onRefreshOrders={refreshOrders}
+            orders={onlineMode ? adminOrders : orders}
+            onRefreshOrders={refreshAdminOrders}
             onDeleteOrder={handleDeleteOrder}
             isAuthenticated={Boolean(adminEmail)}
             adminEmail={adminEmail}
             onAuthenticated={(email) => setAdminEmail(email)}
-            onLogout={() => setAdminEmail(null)}
+            onLogout={() => {
+              setAdminEmail(null);
+              setAdminOrders([]);
+              if (onlineMode) void cloudRequest('logout', { method: 'POST' }).catch(() => undefined);
+            }}
             onCatalogUpdated={refreshUserCatalog}
             onBackToPortalIndex={() => navigateToPortal('welcome')}
             onAuthenticateWithBackend={onAuthenticateAdmin}
           />
+        ) : requiresCloudCatalog && catalogState !== 'ready' ? (
+          <section className="section-stack" aria-busy={catalogState === 'loading'}>
+            {catalogState === 'loading' ? <p role="status">{TA.app.loading}</p> : (
+              <>
+                <AlertBanner tone="error">{TA.cloud.serviceUnavailable}</AlertBanner>
+                <Button onClick={() => {
+                  setCatalogState('loading');
+                  setCatalogAttempt((attempt) => attempt + 1);
+                }}>{TA.home.retryStorage}</Button>
+              </>
+            )}
+          </section>
         ) : (
           <>
             {storageError ? (
@@ -689,11 +786,10 @@ export function App({
                 categories={catalog.categories}
                 items={catalog.items}
                 isSampleCatalog={catalog.isSampleOnly}
-                onStartNewOrderWithFoods={(foodIds, catId) => {
+                onStartNewOrderWithFoods={(foodIds) => {
                   const hasInProgress =
                     draftFoodIds.length > 0 || hasOrderDetails(draftCustomer);
                   if (hasInProgress) {
-                    setEditorInitialCatId(catId ?? 'all');
                     setEditorCategoryId('all');
                     setEditorDishRole(null);
                     setEditorFoodPreview(false);
@@ -701,7 +797,7 @@ export function App({
                     navigateToPortal('order-editor');
                     return;
                   }
-                  startFreshOrder(foodIds, catId);
+                  startFreshOrder(foodIds);
                 }}
               />
             ) : null}
@@ -711,7 +807,6 @@ export function App({
                 isEditingExisting={Boolean(editingOrderId)}
                 isSaving={isSavingOrder}
                 archivedSelections={archivedSelections}
-                initialCategoryId={editorInitialCatId}
                 customer={draftCustomer}
                 selectedFoodIds={draftFoodIds}
                 categories={catalog.categories}
@@ -786,10 +881,7 @@ export function App({
                 allowPastDate: Boolean(editingOrderId),
               }).isValid
             ) {
-              handleStepChange('food');
-              if (editorStep === 'details' && editorCategoryId === 'all' && editorInitialCatId !== 'all') {
-                handleSelectCategory(editorInitialCatId);
-              }
+              if (editorStep === 'details') handleStepChange('service');
               return;
             }
             setSummarySavedBanner(false);

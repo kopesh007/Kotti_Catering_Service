@@ -4,7 +4,7 @@ import { TA } from '../i18n/ta';
 
 interface WelcomePageProps {
   onEnterUserPortal: () => void;
-  onEnterAdminPortal: () => void;
+  onEnterAdminPortal?: () => void;
   onBrowseMenu: () => void;
 }
 
@@ -75,15 +75,17 @@ export function WelcomePage({
           <span>{TA.welcome.onDevice}</span>
         </div>
 
-        <button
-          type="button"
-          className="welcome-admin-corner-btn"
-          onClick={onEnterAdminPortal}
-          aria-label={`${TA.welcome.adminPortalCta} — ${TA.welcome.goAdminCta}`}
-        >
-          <Icon name="lock" size={14} />
-          <span>{TA.welcome.adminPortalTitle}</span>
-        </button>
+        {onEnterAdminPortal ? (
+          <button
+            type="button"
+            className="welcome-admin-corner-btn"
+            onClick={onEnterAdminPortal}
+            aria-label={`${TA.welcome.adminPortalCta} — ${TA.welcome.goAdminCta}`}
+          >
+            <Icon name="lock" size={14} />
+            <span>{TA.welcome.adminPortalTitle}</span>
+          </button>
+        ) : null}
       </div>
 
       <div className="welcome-glass-container">

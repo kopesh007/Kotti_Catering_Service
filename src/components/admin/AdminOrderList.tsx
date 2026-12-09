@@ -1,3 +1,4 @@
+import { OrderServiceDetails } from '../order/OrderServiceStep';
 import { useState } from 'react';
 import { TA } from '../../i18n/ta';
 import type { FoodCategory } from '../../models/category';
@@ -148,6 +149,8 @@ export function AdminOrderList({
                     <strong>{TA.home.placeLabel}</strong> {order.customer.eventLocation}
                   </span>
                 </div>
+
+                <OrderServiceDetails service={order.customer.service} />
 
                 <div className="btn-row">
                   <Button

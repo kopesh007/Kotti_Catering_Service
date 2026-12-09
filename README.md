@@ -18,23 +18,31 @@ npm run build
 npm run preview
 ```
 
-Publish the full `dist/` folder on an HTTPS host. Deploy the worker, manifest, images and hashed assets together. Keep the same scheme, hostname and port across deployments so customers can continue accessing data saved by the previous release. The built preview on localhost supports offline testing. Visit the app online once and wait for the service worker to take control before testing an offline reload.
+## Online operation
+
+Run `npm run dev` at `http://127.0.0.1:5173`, or build and run `npm run preview` at `http://127.0.0.1:4181`. Both include the API. The app requires a live connection and confirms each order with MongoDB before showing the saved summary. Existing offline cache workers are retired during upgrade.
+
+Set the MongoDB and Cloudinary variables from `.env.example` in the Git-ignored `.env.local`. Run `npm run db:check`, `npm run media:check`, and `npm run cloud:check` to verify the configured services. The media and integration checks remove their synthetic test data after verification. A Vercel deployment needs the same server variables and Atlas network access. Deploy on a hosting plan that permits your intended business use.
+
+The only web administrator is `admin@Kotti`. The same account works on authorized devices. The index page links to admin sign-in, also available at `/#/admin`. Management requires the shared account. The website offers no account registration.
+
+The public catalog lives in MongoDB and food photos use Cloudinary. When the admin portal detects unpublished menu edits from an older local version in that browser, choose **உணவுகளையும் படங்களையும் மேகத்தில் சேர்** to publish them. The import keeps existing cloud edits. Earlier browser-only orders stay on their original device.
 
 ## Use on a catering device
 
-1. Open the admin portal on the device and set up the first local admin. Keep the login details somewhere you can retrieve them.
+1. Open the direct admin address and sign in with the existing shared account.
 2. Set up meal types and dish groups. Add each food once, tick all applicable meals, and upload a photo. Use the preview tab to check the customer menu.
 3. Enter the event details in the customer portal and select at least three dishes across the applicable meals. Review and save the order.
 4. Print the A4 sheet or save it as PDF from the browser print dialog. Download a standalone HTML copy or share an image from a browser that supports sharing files. The app offers an image download when file sharing is unavailable.
 
-The food catalog, uploaded photos, drafts, orders and admin credential belong to the current browser profile and site origin. The app has no automatic sync or database backup. Export important orders before changing devices or clearing site data. A saved order export is a customer copy and cannot restore the catalog or credential.
+Drafts and customer order copies belong to the current browser profile and site origin. In cloud mode, the shared catalog, photos, and submitted orders are available through the cloud admin portal. Export important local-only orders before changing devices or clearing site data.
 
 ## Project structure
 
 - `src/pages` and `src/components` contain the portal screens, reusable UI, catalog editors and order workflow.
 - `src/i18n/ta.ts` contains Tamil labels, guidance and validation messages.
 - `src/db` and `src/storage` implement local IndexedDB storage and migrations.
-- `src/services` handles validation, local admin authentication, offline setup and order exports.
+- `src/services` handles validation, cloud authentication, connectivity checks and order exports.
 - `tests` covers validation, storage, admin sign-in and portal workflows.
 
 Read [Offline storage and admin access](docs/ARCHITECTURE_AND_SECURITY.md) and [Database architecture](docs/DATABASE_ARCHITECTURE.md) for technical details. The repository includes Capacitor configuration for future native packaging. Deployment and verification in this repository use the web build.

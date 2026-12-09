@@ -44,8 +44,10 @@ function AdminPasswordField(props: {
 export function AdminEmailLoginForm({
   onSubmit,
   setup = false,
+  acceptsBusinessId = false,
 }: {
   setup?: boolean;
+  acceptsBusinessId?: boolean;
   onSubmit: (email: string, password: string) => Promise<{ error: string | null }> | { error: string | null };
 }) {
   const [email, setEmail] = useState('');
@@ -66,9 +68,10 @@ export function AdminEmailLoginForm({
     let nextPasswordErr: string | undefined;
 
     if (!trimmedEmail) {
-      nextEmailErr = TA.admin.errors.emailRequired;
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextEmailErr = TA.admin.errors.emailInvalid;
+      nextEmailErr = acceptsBusinessId ? TA.cloud.adminIdRequired : TA.admin.errors.emailRequired;
+    } else if (acceptsBusinessId ? trimmedEmail.toLowerCase() !== 'admin@kotti'
+      : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextEmailErr = acceptsBusinessId ? TA.cloud.adminIdInvalid : TA.admin.errors.emailInvalid;
     }
 
     if (!trimmedPassword) {
@@ -101,7 +104,7 @@ export function AdminEmailLoginForm({
     <Card className="section-stack admin-auth-form">
       <AdminAuthHeading
         title={setup ? TA.admin.accountSetup : TA.admin.loginTitle}
-        description={setup ? TA.admin.accountSetupHelp : TA.admin.loginSubtitle}
+        description={setup ? TA.admin.accountSetupHelp : acceptsBusinessId ? TA.cloud.adminLoginHelp : TA.admin.loginSubtitle}
         icon={setup ? 'shield' : 'lock'}
       />
 
@@ -110,18 +113,18 @@ export function AdminEmailLoginForm({
       <form onSubmit={handleSubmit} className="section-stack" noValidate>
         <TextField
           id="admin-login-email"
-          label={TA.admin.loginEmailLabel}
+          label={acceptsBusinessId ? TA.cloud.adminIdLabel : TA.admin.loginEmailLabel}
           icon="user"
-          type="email"
+          type={acceptsBusinessId ? 'text' : 'email'}
           required
           value={email}
           onChange={(val) => {
             setEmail(val);
             if (emailError) setEmailError(undefined);
           }}
-          placeholder={TA.admin.loginEmailPlaceholder}
+          placeholder={acceptsBusinessId ? undefined : TA.admin.loginEmailPlaceholder}
           error={emailError}
-          autoComplete="email"
+          autoComplete={acceptsBusinessId ? 'username' : 'email'}
         />
 
         <AdminPasswordField

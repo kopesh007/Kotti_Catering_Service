@@ -26,6 +26,7 @@ import type {
   UpdateFoodItemInput,
 } from '../models/foodItem';
 import type { CateringOrder } from '../models/order';
+import { CloudCatalogRepository } from '../storage/cloudCatalogRepository';
 import type { CatalogRepository } from '../storage/catalogRepository';
 import type { MediaRepository } from '../storage/mediaRepository';
 
@@ -74,6 +75,9 @@ export function AdminPortalPage({
   onAuthenticateWithBackend,
 }: AdminPortalPageProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [hasLocalCatalog, setHasLocalCatalog] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const cloudCatalog = catalogRepository instanceof CloudCatalogRepository ? catalogRepository : undefined;
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
@@ -101,6 +105,34 @@ export function AdminPortalPage({
     void refreshAdminCatalog();
     void onRefreshOrders();
   }, [isAuthenticated, catalogRepository]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !cloudCatalog) return;
+    let cancelled = false;
+    void cloudCatalog.hasLocalMenuChanges().then((available) => {
+      if (!cancelled) setHasLocalCatalog(available);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isAuthenticated, cloudCatalog]);
+
+  const publishLocalCatalog = async () => {
+    if (!cloudCatalog || isImporting) return;
+    setIsImporting(true);
+    setCatalogError(null);
+    setStatusMessage(null);
+    try {
+      const result = await cloudCatalog.importLocalMenu();
+      await refreshAdminCatalog();
+      await onCatalogUpdated();
+      setHasLocalCatalog(await cloudCatalog.hasLocalMenuChanges());
+      if (result.failed) setCatalogError(TA.cloud.importFailed(result.failed));
+      else setStatusMessage(TA.cloud.importDone(result.uploaded));
+    } catch {
+      setCatalogError(TA.home.storageUnavailable);
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   useEffect(() => {
     if (onAuthenticateWithBackend || isAuthenticated) return;
@@ -269,7 +301,7 @@ export function AdminPortalPage({
                 };
               }} />
             )
-          : <AdminEmailLoginForm setup={accountMode === 'setup'} onSubmit={handleEmailLogin} />}
+          : <AdminEmailLoginForm setup={accountMode === 'setup'} acceptsBusinessId={Boolean(onAuthenticateWithBackend)} onSubmit={handleEmailLogin} />}
           </div>
         </div>
       </div>
@@ -285,6 +317,7 @@ export function AdminPortalPage({
         </div>
         <div className="admin-account">
           <StatusBadge tone="success" icon="shield">{adminEmail ?? TA.admin.authenticatedBadge}</StatusBadge>
+          {cloudCatalog ? <StatusBadge tone="info">{TA.cloud.adminStorage}</StatusBadge> : null}
           <div className="admin-account-actions">
             {returnButton}
             <Button variant="outline" onClick={() => {
@@ -322,6 +355,15 @@ export function AdminPortalPage({
         ))}
       </div>
       {catalogError ? <div className="no-print"><AlertBanner tone="error">{catalogError}</AlertBanner></div> : null}
+      {cloudCatalog && statusMessage ? <AlertBanner tone="success">{statusMessage}</AlertBanner> : null}
+      {hasLocalCatalog ? (
+        <AlertBanner tone="info" title={TA.cloud.importTitle}>
+          <Button variant="outline" disabled={isImporting} onClick={() => void publishLocalCatalog()}>
+            <Icon name="image" size={17} />
+            <span>{isImporting ? TA.cloud.importing : TA.cloud.importButton}</span>
+          </Button>
+        </AlertBanner>
+      ) : null}
 
       <div key={activeTab} id="admin-active-panel" className="admin-tab-content section-stack"
         role="tabpanel" aria-labelledby={`admin-tab-${activeTab}`}>

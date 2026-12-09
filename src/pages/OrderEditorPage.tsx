@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { OrderServiceDetails, OrderServiceStep } from '../components/order/OrderServiceStep';
 import { OrderForm } from '../components/order/OrderForm';
 import { SampleFoodSelector } from '../components/order/SampleFoodSelector';
 import { Button } from '../components/ui/Button';
@@ -11,21 +12,20 @@ import { getMealEnglishName, type FoodCategory } from '../models/category';
 import { CategoryLabel } from '../components/order/CategoryLabel';
 import type { EntityId } from '../models/common';
 import type { DishRole, FoodItem } from '../models/foodItem';
-import type { OrderCustomerDetails, OrderDraft, OrderValidationErrors, SelectedFoodSnapshot } from '../models/order';
+import type { OrderCustomerDetails, OrderDraft, OrderEditorStep, OrderService, OrderValidationErrors, SelectedFoodSnapshot } from '../models/order';
 import {
+  isOrderServiceReady,
+  parseGuestCount,
   isValidCalendarDate,
   isValidIndianMobile,
   MIN_ORDER_FOOD_ITEMS,
   validateOrderDetails,
 } from '../services/orderValidation';
 
-type EditorStep = 'details' | 'food';
-
 interface OrderEditorPageProps {
   isEditingExisting: boolean;
   isSaving?: boolean;
   archivedSelections?: SelectedFoodSnapshot[];
-  initialCategoryId?: EntityId | 'all';
   customer: OrderCustomerDetails;
   selectedFoodIds: EntityId[];
   categories: FoodCategory[];
@@ -37,8 +37,8 @@ interface OrderEditorPageProps {
   onChangeCustomer: (customer: OrderCustomerDetails) => void;
   onChangeSelectedFoodIds: (foodIds: EntityId[]) => void;
   onSaveOrder: (customer: OrderCustomerDetails, selectedFoodIds: EntityId[]) => void;
-  activeStep?: EditorStep;
-  onStepChange?: (step: EditorStep) => void;
+  activeStep?: OrderEditorStep;
+  onStepChange?: (step: OrderEditorStep) => void;
   activeCategoryId?: EntityId | 'all';
   onSelectCategory?: (categoryId: EntityId | 'all') => void;
   activeDishRole?: DishRole | null;
@@ -52,7 +52,6 @@ export function OrderEditorPage({
   isEditingExisting,
   isSaving = false,
   archivedSelections = [],
-  initialCategoryId = 'all',
   customer,
   selectedFoodIds,
   categories,
@@ -73,9 +72,12 @@ export function OrderEditorPage({
   showFoodPreview: controlledFoodPreview,
   onChangeFoodPreview,
 }: OrderEditorPageProps) {
-  const [internalStep, setInternalStep] = useState<EditorStep>(activeStep ?? 'details');
-  const [internalCategoryId, setInternalCategoryId] = useState<EntityId | 'all'>(initialCategoryId);
+  const [internalStep, setInternalStep] = useState<OrderEditorStep>(activeStep ?? 'details');
+  const [internalCategoryId, setInternalCategoryId] = useState<EntityId | 'all'>('all');
   const [internalFoodPreview, setInternalFoodPreview] = useState(false);
+  const [guestInput, setGuestInput] = useState(() => customer.service?.type === 'contract'
+    ? String(customer.service.guestCount ?? '') : '');
+  const [guestError, setGuestError] = useState<string>();
   const [errors, setErrors] = useState<OrderValidationErrors>({});
   const [showErrorBanner, setShowErrorBanner] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -88,7 +90,7 @@ export function OrderEditorPage({
   const showFoodPreview =
     controlledFoodPreview !== undefined ? controlledFoodPreview : internalFoodPreview;
 
-  const view = step === 'details' ? 'details'
+  const view = step !== 'food' ? step
     : showFoodPreview ? 'preview'
     : `${activeCategoryId}/${controlledDishRole ?? ''}`;
 
@@ -106,7 +108,7 @@ export function OrderEditorPage({
     }
   }, [showErrorBanner, step]);
 
-  const updateStep = (next: EditorStep) => {
+  const updateStep = (next: OrderEditorStep) => {
     setInternalStep(next);
     onStepChange?.(next);
   };
@@ -147,16 +149,33 @@ export function OrderEditorPage({
     onChangeSelectedFoodIds(next);
   };
 
-  const openFoodStep = () => {
-    if (step === 'food') return;
+  const openMealCategories = () => {
     updateStep('food');
-    if (activeCategoryId === 'all' && categories.some((category) => category.id === initialCategoryId)) {
-      updateCategoryId(initialCategoryId);
-    }
+    updateCategoryId('all');
+    onSelectDishRole?.(null);
     updateFoodPreview(false);
   };
 
-  const handleProceedToFood = () => {
+  const handleServiceChoice = (type: OrderService['type']) => {
+    if (type === 'labour') {
+      onChangeCustomer({ ...customer, service: { type: 'labour' } });
+      openMealCategories();
+      return;
+    }
+    const existingCount = customer.service?.type === 'contract' ? customer.service.guestCount : undefined;
+    setGuestInput(String(existingCount ?? ''));
+    setGuestError(undefined);
+    onChangeCustomer({ ...customer, service: { type: 'contract', guestCount: existingCount } });
+    updateStep('guests');
+  };
+
+  const handleGuestInput = (value: string) => {
+    setGuestInput(value);
+    setGuestError(undefined);
+    onChangeCustomer({ ...customer, service: { type: 'contract', guestCount: parseGuestCount(value) } });
+  };
+
+  const handleProceedToService = () => {
     const validation = validateOrderDetails(customer, {
       allowPastDate: isEditingExisting,
     });
@@ -167,13 +186,29 @@ export function OrderEditorPage({
     }
     setErrors({});
     setShowErrorBanner(false);
-    openFoodStep();
+    updateStep('service');
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (step === 'details') {
-      handleProceedToFood();
+      handleProceedToService();
+      return;
+    }
+    if (step === 'service') return;
+    if (step === 'guests') {
+      const count = parseGuestCount(guestInput);
+      if (!count) {
+        setGuestError(TA.orderService.guestError);
+        formRef.current?.querySelector<HTMLInputElement>('#order-guest-count')?.focus();
+        return;
+      }
+      onChangeCustomer({ ...customer, service: { type: 'contract', guestCount: count } });
+      openMealCategories();
+      return;
+    }
+    if (!isOrderServiceReady(customer.service)) {
+      updateStep('service');
       return;
     }
     if (itemsNeeded > 0) return;
@@ -249,11 +284,10 @@ export function OrderEditorPage({
             role="tab"
             aria-selected={false}
             className="step-tab-btn"
-            onClick={handleProceedToFood}
+            onClick={handleProceedToService}
           >
-            <Icon name="utensils" size={16} />
-            <span>{TA.orderForm.jumpFoodTab}</span>
-            <span className="step-count-pill">{selectedFoodIds.length}</span>
+            <Icon name="layers" size={16} />
+            <span>{TA.orderService.serviceLabel}</span>
           </button>
         </div>
       ) : null}
@@ -295,12 +329,18 @@ export function OrderEditorPage({
           />
 
           <div className="customer-details-actions">
-            <Button type="button" variant="primary" onClick={handleProceedToFood}>
-              <Icon name="utensils" size={16} />
-              <span>{TA.orderForm.nextToFoodStep}</span>
+            <Button type="submit" variant="primary">
+              <Icon name="layers" size={16} />
+              <span>{TA.orderService.toService}</span>
             </Button>
           </div>
         </div>
+      ) : step === 'service' ? (
+        <OrderServiceStep step="service" chosen={customer.service} onChoose={handleServiceChoice}
+          onBack={() => updateStep('details')} />
+      ) : step === 'guests' ? (
+        <OrderServiceStep step="guests" guestInput={guestInput} guestError={guestError}
+          onChange={handleGuestInput} onBack={() => updateStep('service')} />
       ) : showFoodPreview ? (
         <div className="section-stack customer-stage-panel">
           <Card className="section-stack glass-detail-card customer-review">
@@ -323,6 +363,8 @@ export function OrderEditorPage({
                 {selectedFoodIds.length} {TA.home.itemsCountSuffix}
               </StatusBadge>
             </div>
+
+            <OrderServiceDetails service={customer.service} />
 
             {selectedFoodIds.length === 0 ? (
               <p style={{ margin: 0, color: 'var(--color-text-muted)' }}>
@@ -381,6 +423,12 @@ export function OrderEditorPage({
         </div>
       ) : (
         <div className="section-stack customer-stage-panel">
+          {activeCategoryId === 'all' ? (
+            <div className="customer-meal-service">
+              <OrderServiceDetails service={customer.service} />
+              <Button variant="outline" size="sm" onClick={() => updateStep('service')}>{TA.orderService.editService}</Button>
+            </div>
+          ) : null}
           <SampleFoodSelector
             categories={categories}
             items={items}

@@ -1,3 +1,4 @@
+import type { CloudOrderService } from './cloudOrderService';
 import { TA } from '../i18n/ta';
 import { normalizeCustomer, normalizeSelection, normalizeSnapshots } from '../models/orderRecords';
 import { getLocalDbDriver } from '../db/createDatabase';
@@ -34,7 +35,10 @@ function normalizeOrderRecord(order: CateringOrder): CateringOrder {
 }
 
 export class OrderRepository {
-  constructor(private readonly db: LocalDbDriver = getLocalDbDriver()) {}
+  constructor(
+    private readonly db: LocalDbDriver = getLocalDbDriver(),
+    private readonly cloudOrders?: CloudOrderService,
+  ) {}
 
   async listOrders(): Promise<DbResult<CateringOrder[]>> {
     const res = await this.db.getAll<unknown>(DB_STORES.ORDERS);
@@ -49,6 +53,7 @@ export class OrderRepository {
   }
 
   async getOrderById(id: string): Promise<DbResult<CateringOrder | null>> {
+    if (this.cloudOrders) return this.cloudOrders.read(id);
     const res = await this.db.getByKey<unknown>(DB_STORES.ORDERS, id);
     if (!res.ok) {
       return { ok: false, errorCode: res.errorCode, errorMessage: res.errorMessage };
@@ -79,7 +84,7 @@ export class OrderRepository {
         ...order,
         updatedAt: new Date(Math.max(Date.now(), Number.isFinite(minimumTime) ? minimumTime : 0)).toISOString(),
       };
-      return this.writeFinalOrder(saved, draftId, this.revisionClaim(order.id, expectedUpdatedAt));
+      return this.writeFinalOrder(saved, draftId, this.revisionClaim(order.id, expectedUpdatedAt), expectedUpdatedAt);
     }
 
     // The provisional number supplies the date. Reserve the next number in
@@ -94,18 +99,20 @@ export class OrderRepository {
     if (failed) return { ok: false, errorCode: failed.errorCode, errorMessage: failed.errorMessage };
     const maxSequence = (values: (string | undefined)[], prefix: string) => values.reduce((latest, value) => {
       const suffix = typeof value === 'string' && value.startsWith(prefix) ? value.slice(prefix.length) : '';
-      return /^\d{1,9}$/.test(suffix) ? Math.max(latest, Number(suffix)) : latest;
+      const sequence = /^(\d{1,9})(?:-[A-F0-9]{12})?$/.exec(suffix)?.[1];
+      return sequence ? Math.max(latest, Number(sequence)) : latest;
     }, 0);
     let sequence = 1 + Math.max(
       maxSequence((orders.data ?? []).map((entry) => entry?.orderNumber), dayPrefix),
       maxSequence((reservations.data ?? []).map((entry) => entry?.key), reservationPrefix),
     );
     for (let retry = 0; retry < 25; retry += 1, sequence += 1) {
-      const number = dayPrefix + String(sequence).padStart(3, '0');
+      const deviceIndependentSuffix = this.cloudOrders ? `-${order.id.slice(-12).toUpperCase()}` : '';
+      const number = dayPrefix + String(sequence).padStart(3, '0') + deviceIndependentSuffix;
       const result = await this.writeFinalOrder({ ...order, orderNumber: number }, draftId, {
         type: 'add', store: DB_STORES.SYSTEM_META, value: { key: `order-number:${number}`, value: order.id },
       });
-      if (result.ok || result.errorCode !== 'CONFLICT') return result;
+      if (result.ok || result.errorCode !== 'CONFLICT' || result.errorMessage === TA.cloud.catalogChanged) return result;
     }
     return { ok: false, errorCode: 'CONFLICT', errorMessage: TA.home.orderChanged };
   }
@@ -115,7 +122,12 @@ export class OrderRepository {
       value: { key: `order-revision:${id}:${updatedAt}`, value: true } };
   }
 
-  private async writeFinalOrder(order: CateringOrder, draftId: string, claim: DbMutation): Promise<DbResult<CateringOrder>> {
+  private async writeFinalOrder(order: CateringOrder, draftId: string, claim: DbMutation, expectedUpdatedAt?: string): Promise<DbResult<CateringOrder>> {
+    if (this.cloudOrders) {
+      const remote = await this.cloudOrders.save(order, expectedUpdatedAt);
+      if (!remote.ok || !remote.data) return remote;
+      order = remote.data;
+    }
     const mutations: DbMutation[] = [
       claim,
       { type: 'put', store: DB_STORES.ORDERS, value: order },

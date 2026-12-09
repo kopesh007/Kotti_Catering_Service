@@ -1,11 +1,13 @@
-import { Capacitor } from '@capacitor/core';
-
-export function registerOfflineApp(): void {
-  if (!import.meta.env.PROD || !window.isSecureContext ||
-      !('serviceWorker' in navigator) || Capacitor.isNativePlatform()) return;
-
-  const worker = new URL('sw.js', document.baseURI);
-  void navigator.serviceWorker.register(worker).catch((error: unknown) => {
-    console.warn('Could not install offline files for Kotti.', error);
-  });
+export function retireOfflineApp(): void {
+  if (!('serviceWorker' in navigator)) return;
+  void navigator.serviceWorker.getRegistration().then(async (registration) => {
+    const expected = new URL('sw.js', document.baseURI).href;
+    if (!registration || registration.active?.scriptURL !== expected) return;
+    if ('caches' in window) {
+      const prefix = `kotti-catering:${registration.scope}:`;
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((name) => name.startsWith(prefix)).map((name) => caches.delete(name)));
+    }
+    await registration.unregister();
+  }).catch(() => undefined);
 }
