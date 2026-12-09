@@ -52,7 +52,7 @@ async function renderIsolatedApp(
   };
 }
 
-describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admin Portal', () => {
+describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admin Portal', () => {
   beforeEach(() => {
     window.location.hash = '';
     window.sessionStorage.clear();
@@ -64,6 +64,8 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     await waitFor(() => {
       expect(screen.getByText(TA.welcome.headline)).toBeTruthy();
     });
+
+    expect(screen.getByRole('heading', { name: 'M. ராஜி & A. கோட்டி' })).toBeTruthy();
 
     const userBtn = screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) });
     const adminBtn = screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) });
@@ -526,7 +528,7 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     };
 
     const text = formatOrderListText(sampleOrder, [], []);
-    expect(text).toContain(TA.brand.name);
+    expect(text).toContain('M. ராஜி & A. கோட்டி');
     expect(text).toContain('RK-261207-001');
     expect(text).toContain('கார்த்திக்');
     expect(text).toContain('நெய் வெண் பொங்கல்');
@@ -538,6 +540,7 @@ describe('M. ராஜி & A. கொட்டி Index Page, User Portal & Admi
     expect(html).toContain('நெய் வெண் பொங்கல்');
 
     const document = new DOMParser().parseFromString(html, 'text/html');
+    expect(document.querySelector('svg title')?.textContent).toContain('M. ராஜி & A. கோட்டி');
     expect(document.querySelector('[data-sheet-frame]')).not.toBeNull();
     expect(document.querySelector('[data-sheet-temple]')).not.toBeNull();
     expect(document.querySelector('[data-sheet-service]')).toBeNull();
