@@ -4,6 +4,7 @@ export interface DishGroup {
   id: EntityId;
   nameTa: string;
   nameEn?: string;
+  imageRef?: string;
 }
 
 export interface FoodCategory extends Timestamped {
@@ -12,6 +13,7 @@ export interface FoodCategory extends Timestamped {
   nameEn?: string;
   descriptionTa?: string;
   coverImageId?: EntityId;
+  coverImageRef?: string;
   dishGroups?: DishGroup[];
   showDishGroups?: boolean;
   sortOrder: number;
@@ -20,10 +22,12 @@ export interface FoodCategory extends Timestamped {
 }
 
 export interface CreateFoodCategoryInput {
+  photo?: File;
   nameTa: string;
   nameEn?: string;
   descriptionTa?: string;
   coverImageId?: EntityId;
+  coverImageRef?: string;
   dishGroups?: DishGroup[];
   showDishGroups?: boolean;
   sortOrder?: number;
@@ -31,11 +35,14 @@ export interface CreateFoodCategoryInput {
 }
 
 export interface UpdateFoodCategoryInput {
+  photo?: File;
+  photoGroupId?: EntityId;
   id: EntityId;
   nameTa?: string;
   nameEn?: string;
   descriptionTa?: string;
   coverImageId?: EntityId;
+  coverImageRef?: string;
   dishGroups?: DishGroup[];
   showDishGroups?: boolean;
   sortOrder?: number;

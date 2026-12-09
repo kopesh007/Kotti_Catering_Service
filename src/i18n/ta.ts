@@ -324,7 +324,6 @@ export const TA = {
       englishNameLabel: 'ஆங்கிலப் பெயர் (English)',
       englishNameRequired: 'ஆங்கிலப் பெயரை உள்ளிடவும்.',
       addGroup: 'பிரிவு சேர்',
-      renameGroup: 'பெயரை மாற்று',
       deleteGroup: 'பிரிவை நீக்கு',
       showGroups: 'வாடிக்கையாளருக்குப் பிரிவுகளைக் காட்டு',
       groupRequired: 'முதலில் இந்த உணவு வேளைக்கு ஒரு பிரிவைச் சேர்க்கவும்.',

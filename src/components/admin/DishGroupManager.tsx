@@ -5,6 +5,8 @@ import { createStableId } from '../../models/common';
 import { getDishGroups, showsDishGroups } from '../../services/dishGroups';
 import { Button } from '../ui/Button';
 import { AlertBanner, Card, ModalConfirm } from '../ui/Card';
+import { FoodProductImage } from '../ui/FoodProductImage';
+import { CategoryPhotoPicker } from './CategoryPhotoPicker';
 import { TextField } from '../ui/FormFields';
 
 interface DishGroupManagerProps {
@@ -14,6 +16,7 @@ interface DishGroupManagerProps {
 
 export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
   const [nameTa, setNameTa] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [pendingDelete, setPendingDelete] = useState<DishGroup | null>(null);
@@ -21,6 +24,14 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
   const labels = TA.admin.catalog;
   const actions = TA.admin.categoryManager;
   const groups = getDishGroups(category);
+  const editingGroup = groups.find((group) => group.id === editingId);
+
+  function resetForm() {
+    setEditingId(null);
+    setNameTa('');
+    setNameEn('');
+    setPhoto(null);
+  }
 
   async function save(change: Omit<UpdateFoodCategoryInput, 'id'>) {
     setBusy(true);
@@ -35,13 +46,12 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
     event.preventDefault();
     if (busy || !nameTa.trim() || !nameEn.trim()) return;
     const names = { nameTa: nameTa.trim(), nameEn: nameEn.trim() };
+    const id = editingId ?? createStableId('group');
     const dishGroups = editingId
-      ? groups.map((group) => group.id === editingId ? { ...group, ...names } : group)
-      : [...groups, { id: createStableId('group'), ...names }];
-    if (await save({ dishGroups })) {
-      setNameTa('');
-      setNameEn('');
-      setEditingId(null);
+      ? groups.map((group) => group.id === id ? { ...group, ...names } : group)
+      : [...groups, { id, ...names }];
+    if (await save({ dishGroups, photo: photo ?? undefined, photoGroupId: photo ? id : undefined })) {
+      resetForm();
     }
   }
 
@@ -56,13 +66,17 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
       <ul className="order-list">
         {groups.map((group) => (
           <li key={group.id} className="page-title-row">
-            <strong>{group.nameTa}</strong>
+            <div className="admin-category-title">
+              {group.imageRef ? <FoodProductImage imageRef={group.imageRef} alt="" size="sm" /> : null}
+              <strong>{group.nameTa}</strong>
+            </div>
             <div className="btn-row">
               <Button variant="outline" size="sm" disabled={busy} onClick={() => {
                 setEditingId(group.id);
+                setPhoto(null);
                 setNameTa(group.nameTa);
                 setNameEn(group.nameEn ?? '');
-              }}>{labels.renameGroup}</Button>
+              }}>{actions.editButton}</Button>
               <Button variant="danger" size="sm" disabled={busy} onClick={() => setPendingDelete(group)}>
                 {labels.deleteGroup}
               </Button>
@@ -73,13 +87,11 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
       <form className="section-stack" onSubmit={submit}>
         <TextField id="admin-dish-group-name" label={labels.groupName} required value={nameTa} onChange={setNameTa} />
         <TextField id="admin-dish-group-name-en" label={labels.englishNameLabel} required value={nameEn} onChange={setNameEn} />
+        <CategoryPhotoPicker id="admin-dish-group-photo" photo={photo} imageRef={editingGroup?.imageRef}
+          disabled={busy} onChange={setPhoto} />
         <div className="btn-row">
           <Button type="submit" disabled={busy || !nameTa.trim() || !nameEn.trim()}>{editingId ? actions.saveButton : labels.addGroup}</Button>
-          {editingId ? <Button variant="outline" onClick={() => {
-            setEditingId(null);
-            setNameTa('');
-            setNameEn('');
-          }}>{actions.cancelButton}</Button> : null}
+          {editingId ? <Button variant="outline" disabled={busy} onClick={resetForm}>{actions.cancelButton}</Button> : null}
         </div>
       </form>
       <ModalConfirm
@@ -94,11 +106,7 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
           const id = pendingDelete.id;
           setPendingDelete(null);
           void save({ dishGroups: groups.filter((group) => group.id !== id) }).then((saved) => {
-            if (saved && editingId === id) {
-              setEditingId(null);
-              setNameTa('');
-              setNameEn('');
-            }
+            if (saved && editingId === id) resetForm();
           });
         }}
       />

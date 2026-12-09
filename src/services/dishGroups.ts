@@ -1,5 +1,5 @@
 import { TA } from '../i18n/ta.ts';
-import type { FoodCategory } from '../models/category';
+import type { DishGroup, FoodCategory } from '../models/category';
 
 const legacyGroups = [
   { id: 'main', nameEn: 'Main Dishes', nameTa: 'முக்கிய உணவு', title: TA.foodSelector.mainDishesTitle, desc: TA.foodSelector.mainDishesDesc, icon: 'utensils' },
@@ -8,7 +8,7 @@ const legacyGroups = [
   { id: 'sweet', nameEn: 'Sweets & Drinks', nameTa: 'இனிப்பு & பானம்', title: TA.foodSelector.sweetsDrinksTitle, desc: TA.foodSelector.sweetsDrinksDesc, icon: 'sparkles' },
 ] as const;
 
-export function getDishGroups(category?: FoodCategory) {
+export function getDishGroups(category?: FoodCategory): readonly DishGroup[] {
   if (!category?.dishGroups) return legacyGroups;
   return category.dishGroups.map((group) => {
     const legacy = legacyGroups.find((entry) => entry.id === group.id && entry.nameTa === group.nameTa);

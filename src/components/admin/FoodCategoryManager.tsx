@@ -5,6 +5,8 @@ import type { EntityId } from '../../models/common';
 import type { FoodCategoryManagerProps } from '../stage2/contracts';
 import { Button } from '../ui/Button';
 import { AlertBanner, Card, EmptyState, ModalConfirm, StatusBadge } from '../ui/Card';
+import { FoodProductImage } from '../ui/FoodProductImage';
+import { CategoryPhotoPicker } from './CategoryPhotoPicker';
 import { TextField } from '../ui/FormFields';
 import { Icon } from '../ui/Icon';
 
@@ -20,6 +22,7 @@ export function FoodCategoryManager({
   onDeleteCategory,
 }: CategoryManagerExtendedProps) {
   const [editingCategoryId, setEditingCategoryId] = useState<EntityId | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
   const [nameTa, setNameTa] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [descriptionTa, setDescriptionTa] = useState('');
@@ -30,9 +33,11 @@ export function FoodCategoryManager({
   const [pendingDelete, setPendingDelete] = useState<FoodCategory | null>(null);
 
   const labels = TA.admin.categoryManager;
+  const editingCategory = categories.find((category) => category.id === editingCategoryId);
 
   const resetForm = () => {
     setEditingCategoryId(null);
+    setPhoto(null);
     setNameTa('');
     setNameEn('');
     setDescriptionTa('');
@@ -42,6 +47,7 @@ export function FoodCategoryManager({
 
   const startEdit = (cat: FoodCategory) => {
     setEditingCategoryId(cat.id);
+    setPhoto(null);
     setNameTa(cat.nameTa);
     setNameEn(getMealEnglishName(cat) ?? '');
     setDescriptionTa(cat.descriptionTa ?? '');
@@ -53,6 +59,7 @@ export function FoodCategoryManager({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const trimmedName = nameTa.trim();
     if (!trimmedName) {
       setFormError(labels.nameRequiredError);
@@ -74,6 +81,7 @@ export function FoodCategoryManager({
           nameEn: nameEn.trim(),
           descriptionTa: descriptionTa.trim(),
           isActive,
+          photo: photo ?? undefined,
         }))) return;
         setStatusMessage(labels.updatedToast);
       } else {
@@ -82,6 +90,7 @@ export function FoodCategoryManager({
           nameEn: nameEn.trim(),
           descriptionTa: descriptionTa.trim() || undefined,
           isActive,
+          photo: photo ?? undefined,
         }))) return;
         setStatusMessage(labels.createdToast);
       }
@@ -156,6 +165,15 @@ export function FoodCategoryManager({
             placeholder={labels.descPlaceholder}
           />
 
+          <CategoryPhotoPicker
+            id="admin-meal-photo"
+            photo={photo}
+            imageRef={editingCategory?.coverImageRef}
+            imageAssetId={editingCategory?.coverImageId}
+            disabled={isSubmitting}
+            onChange={setPhoto}
+          />
+
           <label className="admin-checkbox-row">
             <input
               type="checkbox"
@@ -171,7 +189,7 @@ export function FoodCategoryManager({
               <span>{editingCategoryId ? labels.saveButton : labels.addButton}</span>
             </Button>
             {editingCategoryId ? (
-              <Button type="button" variant="outline" onClick={resetForm}>
+              <Button type="button" variant="outline" disabled={isSubmitting} onClick={resetForm}>
                 <span>{labels.cancelButton}</span>
               </Button>
             ) : null}
@@ -198,7 +216,9 @@ export function FoodCategoryManager({
             return (
               <Card key={cat.id} className={`section-stack admin-category-card ${editingCategoryId === cat.id ? 'admin-category-editing' : ''}`}>
                 <div className="admin-category-title">
-                  <span className="admin-category-icon"><Icon name="utensils" size={19} /></span>
+                  {cat.coverImageRef || cat.coverImageId ? (
+                    <FoodProductImage imageRef={cat.coverImageRef} imageAssetId={cat.coverImageId} alt="" size="sm" />
+                  ) : <span className="admin-category-icon"><Icon name="utensils" size={19} /></span>}
                   <div>
                     <h4>
                       {cat.nameTa}
@@ -221,15 +241,16 @@ export function FoodCategoryManager({
                 </div>
 
                 <div className="btn-row">
-                  <Button className="admin-edit-action" variant="outline" onClick={() => startEdit(cat)}>
+                  <Button className="admin-edit-action" variant="outline" disabled={isSubmitting} onClick={() => startEdit(cat)}>
                     <Icon name="edit" size={16} />
                     <span>{labels.editButton}</span>
                   </Button>
-                  <Button className={cat.isActive ? "admin-hide-action" : "admin-show-action"} variant="outline" onClick={() => void handleToggleActive(cat)}>
+                  <Button className={cat.isActive ? "admin-hide-action" : "admin-show-action"} variant="outline" disabled={isSubmitting} onClick={() => void handleToggleActive(cat)}>
                     <span>{cat.isActive ? labels.deactivateButton : labels.activateButton}</span>
                   </Button>
                   <Button
                     variant="danger"
+                    disabled={isSubmitting}
                     onClick={() => setPendingDelete(cat)}
                     aria-label={`${labels.deleteButton} — ${cat.nameTa}`}
                   >

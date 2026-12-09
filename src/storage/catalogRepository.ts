@@ -105,6 +105,7 @@ export class CatalogRepository {
       nameEn: input.nameEn?.trim() || undefined,
       descriptionTa: input.descriptionTa?.trim() || undefined,
       coverImageId: input.coverImageId,
+      coverImageRef: input.coverImageRef,
       dishGroups: input.dishGroups,
       showDishGroups: input.showDishGroups,
       sortOrder: input.sortOrder ?? lastSortOrder + 1,
@@ -157,6 +158,7 @@ export class CatalogRepository {
           ? input.descriptionTa.trim() || undefined
           : current.descriptionTa,
       coverImageId: input.coverImageId !== undefined ? input.coverImageId : current.coverImageId,
+      coverImageRef: input.coverImageRef ?? current.coverImageRef,
       sortOrder: input.sortOrder !== undefined ? input.sortOrder : current.sortOrder,
       isActive: input.isActive !== undefined ? input.isActive : current.isActive,
       isSample: false,

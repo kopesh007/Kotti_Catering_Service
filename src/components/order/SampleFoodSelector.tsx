@@ -148,8 +148,8 @@ export function SampleFoodSelector({
                 onClick={() => handleOpenMeal(cat.id)}
               >
                 <FoodProductImage
-                  imageRef={thumbItem?.imageRef}
-                  imageAssetId={thumbItem?.imageAssetId}
+                  imageRef={cat.coverImageRef ?? thumbItem?.imageRef}
+                  imageAssetId={cat.coverImageId ?? thumbItem?.imageAssetId}
                   alt=""
                   size="md"
                 />
@@ -190,6 +190,7 @@ export function SampleFoodSelector({
     ...catalogGroupDisplay(sec),
     nameTa: sec.nameTa,
     nameEn: sec.nameEn,
+    imageRef: sec.imageRef,
     items: mealItems.filter((item) => (item.dishRole ?? 'main') === sec.id),
   })).filter((sec) => sec.items.length > 0);
 
@@ -241,7 +242,7 @@ export function SampleFoodSelector({
                 onClick={() => handleOpenSubCategory(sec.role)}
               >
                 <FoodProductImage
-                  imageRef={thumbItem?.imageRef}
+                  imageRef={sec.imageRef ?? thumbItem?.imageRef}
                   imageAssetId={thumbItem?.imageAssetId}
                   alt=""
                   size="md"

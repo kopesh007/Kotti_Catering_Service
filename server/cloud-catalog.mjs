@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SAMPLE_FOOD_CATEGORIES, SAMPLE_FOOD_ITEMS, SAMPLE_MEDIA_ASSETS } from '../src/data/sampleCatalog.ts';
 import { MemoryDbDriver } from '../src/db/memoryDbDriver.ts';
 import { DB_STORES } from '../src/db/schema.ts';
+import { getDishGroups } from '../src/services/dishGroups.ts';
 import { CatalogRepository } from '../src/storage/catalogRepository.ts';
 import { cloudCollection } from './cloud-store.mjs';
 import { getCloudinaryClient } from './cloudinary.mjs';
@@ -22,7 +23,7 @@ const food = z.object({
 });
 const command = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('createCategory'), input: meal }),
-  z.object({ operation: z.literal('updateCategory'), input: meal.partial().extend({ id }) }),
+  z.object({ operation: z.literal('updateCategory'), input: meal.partial().extend({ id, photoGroupId: id.optional() }) }),
   z.object({ operation: z.literal('deleteCategory'), input: id }),
   z.object({ operation: z.literal('createFoodItem'), input: food }),
   z.object({ operation: z.literal('updateFoodItem'), input: food.partial().extend({ id }) }),
@@ -83,27 +84,40 @@ export async function mutateCatalog(rawCommand, file) {
   const parsed = command.safeParse(rawCommand);
   if (!parsed.success) return { status: 400, body: { ok: false } };
   const { operation, input } = parsed.data;
-  const canUpload = operation === 'createFoodItem' || operation === 'updateFoodItem' || operation === 'importFoodItem';
+  const isFood = operation === 'createFoodItem' || operation === 'updateFoodItem' || operation === 'importFoodItem';
+  const isMeal = operation === 'createCategory' || operation === 'updateCategory' || operation === 'importCategory';
+  const canUpload = isFood || operation === 'createCategory' || operation === 'updateCategory';
+  const photoGroupId = operation === 'updateCategory' ? input.photoGroupId : undefined;
+  if (photoGroupId && (!file || !input.dishGroups?.some((group) => group.id === photoGroupId))) {
+    return { status: 400, body: { ok: false } };
+  }
   if (file && (!canUpload || file.size < 1 || file.size > 3_000_000 ||
       !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type))) {
     return { status: 400, body: { ok: false } };
   }
   const catalog = await loadCatalog();
   if (!catalog) throw new Error('Catalog unavailable.');
-  const currentCategory = operation === 'importCategory' ? catalog.categories.find(({ id }) => id === input.id) : null;
+  const currentCategory = isMeal ? catalog.categories.find(({ id }) => id === input.id) : undefined;
   const currentFood = operation === 'importFoodItem' ? catalog.items.find(({ id }) => id === input.id) : null;
-  if ((currentCategory && !currentCategory.isSample) || (currentFood && !currentFood.isSample)) {
+  if ((operation === 'importCategory' && currentCategory && !currentCategory.isSample) || (currentFood && !currentFood.isSample)) {
     return { status: 200, body: { ok: true } };
   }
   if (operation === 'importFoodItem' && !file) return { status: 400, body: { ok: false } };
 
   const repo = await loadRepository(catalog);
   const cloudinary = file ? getCloudinaryClient() : null;
-  const photoId = cloudinary ? `kotti-food-${randomUUID()}` : null;
+  const photoId = cloudinary ? `kotti-${isFood ? 'food' : photoGroupId ? 'dish-group' : 'meal'}-${randomUUID()}` : null;
   let discardPhoto = Boolean(photoId);
 
   try {
     let value = input;
+    if (isMeal && input.dishGroups) {
+      const currentGroups = new Map(getDishGroups(currentCategory).map((group) => [group.id, group]));
+      value = {
+        ...input,
+        dishGroups: input.dishGroups.map((group) => ({ ...group, imageRef: currentGroups.get(group.id)?.imageRef })),
+      };
+    }
     if (cloudinary && photoId) {
       const image = await uploadPhoto(cloudinary, file, photoId);
       const url = new URL(image.secure_url);
@@ -111,7 +125,12 @@ export async function mutateCatalog(rawCommand, file) {
           !url.pathname.startsWith(`/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`)) {
         throw new Error('Unexpected photo delivery URL.');
       }
-      value = { ...input, imageRef: url.href, imageAssetId: null };
+      if (photoGroupId) {
+        value = { ...value, dishGroups: value.dishGroups.map((group) =>
+          group.id === photoGroupId ? { ...group, imageRef: url.href } : group) };
+      } else {
+        value = isMeal ? { ...value, coverImageRef: url.href } : { ...input, imageRef: url.href, imageAssetId: null };
+      }
     }
     const changed = operation === 'importCategory'
       ? await (currentCategory ? repo.updateCategory(value) : repo.createCategory(value, input.id))

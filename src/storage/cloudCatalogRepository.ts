@@ -23,12 +23,12 @@ export class CloudCatalogRepository extends CatalogRepository {
     throw new Error(TA.cloud.serviceUnavailable);
   }
 
-  override createCategory(input: CreateFoodCategoryInput) {
-    return this.mutate<FoodCategory>('createCategory', input);
+  override createCategory({ photo, ...input }: CreateFoodCategoryInput) {
+    return this.mutate<FoodCategory>('createCategory', input, photo);
   }
 
-  override updateCategory(input: UpdateFoodCategoryInput) {
-    return this.mutate<FoodCategory>('updateCategory', input);
+  override updateCategory({ photo, ...input }: UpdateFoodCategoryInput) {
+    return this.mutate<FoodCategory>('updateCategory', input, photo);
   }
 
   override deleteCategory(id: string) {
