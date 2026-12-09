@@ -2,7 +2,7 @@
   "name": "kotti-catering-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Online catering order web application for M. ராஜி & A. கோட்டி",
+  "description": "Online catering order web application for M. Raji & A.Kotti",
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=.env.local --import tsx scripts/serve-cloud.mjs dev",
