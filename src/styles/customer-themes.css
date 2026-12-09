@@ -201,6 +201,18 @@
   .app-shell-customer[data-theme='dark'] .customer-review-group li .btn { color: var(--color-error); }
   .app-shell-customer[data-theme='dark'] .alert-error { color: var(--color-error); }
   .app-shell-customer[data-theme='dark'] .alert-warning { color: var(--color-warning); }
+  .app-shell-customer[data-theme='dark'] :is(.field-input, .field-textarea, .search-input)::placeholder {
+    color: var(--customer-muted);
+    opacity: 1;
+  }
+  .app-shell-customer[data-theme='dark'] .field-icon-pill {
+    background: var(--customer-teal-light);
+    color: var(--customer-teal);
+  }
+  .app-shell-customer[data-theme='dark'] .customer-contact-fields .field-icon-pill {
+    background: var(--customer-violet-light);
+    color: var(--customer-violet);
+  }
   .app-shell-customer[data-theme='dark'] .field-status-done {
     background: var(--customer-teal-light);
     color: var(--customer-teal);

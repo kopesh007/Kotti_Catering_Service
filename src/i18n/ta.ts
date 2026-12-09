@@ -150,7 +150,7 @@ export const TA = {
     customerNameLabel: 'வாடிக்கையாளர் பெயர் (Name)',
     customerNamePlaceholder: 'எ.கா. முருகன் / செல்வி',
     phoneLabel: 'தொலைபேசி எண் (Phone)',
-    phonePlaceholder: '10 இலக்க எண் (எ.கா. 9876543210)',
+    phonePlaceholder: '10 இலக்க மொபைல் எண்',
     phoneHint: '10 இலக்க மொபைல் எண்ணை உள்ளிடவும் (+91 தேவையில்லை).',
     ceremonyLabel: 'நிகழ்ச்சி / விசேஷ வகை (Event Type)',
     ceremonyPlaceholder: 'கீழே உள்ளதைத் தேர்ந்தெடுக்கவும் அல்லது நீங்களே எழுதவும்',
