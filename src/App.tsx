@@ -73,6 +73,17 @@ function detectInitialRouteFromLocation(): AppRoute {
   return 'welcome';
 }
 
+const THEME_STORAGE_KEY = 'kotti_customer_theme';
+type CustomerTheme = 'light' | 'dark';
+
+function readCustomerTheme(): CustomerTheme {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
 const ACTIVE_SESSION_KEY = 'kotti_active_order_session_v1';
 const SUMMARY_SESSION_KEY = 'kotti_active_summary_v1';
 
@@ -176,6 +187,16 @@ export function App({
   const [catalog, setCatalog] = useState<CatalogSnapshot>(() =>
     onlineMode ? { categories: [], items: [], isSampleOnly: false } : catalogRepository.getSyncSampleCatalog()
   );
+  const [theme, setTheme] = useState<CustomerTheme>(readCustomerTheme);
+  const changeTheme = (next: CustomerTheme) => {
+    setTheme(next);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // The selected theme still applies for this session.
+    }
+  };
+
   const [route, setRoute] = useState<AppRoute>(
     () =>
       initialRoute ??
@@ -714,6 +735,8 @@ export function App({
   if (route === 'welcome') {
     return (
       <WelcomePage
+        theme={theme}
+        onChangeTheme={changeTheme}
         onEnterUserPortal={() => startFreshOrder()}
         onEnterAdminPortal={() => navigateToPortal('admin')}
         onBrowseMenu={() => navigateToPortal('home')}
@@ -728,8 +751,11 @@ export function App({
   const isChoosingFood = route === 'order-editor' && editorStep === 'food';
 
   return (
-    <div className={isAdminRoute ? 'app-shell app-shell-admin' :
-      `app-shell app-shell-customer${isChoosingFood ? ' customer-food-workspace' : ''}`}>
+    <div
+      className={isAdminRoute ? 'app-shell app-shell-admin' :
+        `app-shell app-shell-customer${isChoosingFood ? ' customer-food-workspace' : ''}`}
+      data-theme={isAdminRoute ? undefined : theme}
+    >
       <a href="#main-content" className="skip-link">
         {TA.app.skipToContent}
       </a>

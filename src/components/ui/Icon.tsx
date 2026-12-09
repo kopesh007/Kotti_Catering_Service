@@ -1,6 +1,8 @@
 import type { SVGProps } from 'react';
 
 export type IconName =
+  | 'sun'
+  | 'moon'
   | 'home'
   | 'plus'
   | 'utensils'
@@ -50,6 +52,19 @@ export function Icon({ name, size = 20, ...rest }: IconProps) {
   };
 
   switch (name) {
+    case 'sun':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg {...common}>
+          <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z" />
+        </svg>
+      );
     case 'home':
       return (
         <svg {...common}>

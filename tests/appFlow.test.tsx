@@ -56,6 +56,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
   beforeEach(() => {
     window.location.hash = '';
     window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
   it('shows Index page with User and Admin buttons, and User Portal hides saved orders & admin tabs', async () => {
@@ -86,6 +87,31 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(nav.textContent).toContain(TA.nav.newOrder);
     expect(nav.textContent).toContain(TA.nav.home);
     expect(nav.textContent).not.toContain(TA.nav.summary);
+  });
+
+  it('keeps the selected customer theme through navigation and reopening the app', async () => {
+    const { unmount } = await renderIsolatedApp('welcome');
+    const light = await screen.findByRole('button', { name: TA.welcome.lightTheme });
+    const dark = screen.getByRole('button', { name: TA.welcome.darkTheme });
+    expect(light.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(dark);
+    expect(dark.getAttribute('aria-pressed')).toBe('true');
+    expect(dark.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) }));
+    const name = await screen.findByRole('textbox', { name: TA.orderForm.customerNameLabel });
+    const phone = screen.getByRole('textbox', { name: TA.orderForm.phoneLabel });
+    expect(name.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
+    expect(name.closest('.customer-contact-fields')).toBe(phone.closest('.customer-contact-fields'));
+
+    unmount();
+    await renderIsolatedApp('welcome');
+    const restored = await screen.findByRole('button', { name: TA.welcome.darkTheme });
+    expect(restored.getAttribute('aria-pressed')).toBe('true');
+    const lightAgain = screen.getByRole('button', { name: TA.welcome.lightTheme });
+    fireEvent.click(lightAgain);
+    expect(lightAgain.closest('[data-theme]')?.getAttribute('data-theme')).toBe('light');
   });
 
   it('opens the welcome page during a catalog outage and retries when the menu is needed', async () => {

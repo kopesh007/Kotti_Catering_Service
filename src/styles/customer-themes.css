@@ -1,0 +1,207 @@
+.welcome-top-corner-bar {
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+
+.welcome-top-actions {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin-inline-start: auto;
+}
+
+.welcome-theme-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #e5d4f678;
+  border-radius: 999px;
+  background: #151c35db;
+  backdrop-filter: blur(12px);
+}
+
+.welcome-theme-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  min-height: 44px;
+  padding: 0 .65rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #ebedf8;
+  font-size: .76rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.welcome-theme-switch button:hover { background: #ffffff24; }
+.welcome-theme-switch button[aria-pressed='true'] {
+  background: #ede7ff;
+  color: #302268;
+}
+
+.welcome-glass-stage[data-theme='light'] { background: #e7edf6; }
+.welcome-glass-stage[data-theme='light'] .welcome-bg-mesh {
+  background: linear-gradient(140deg, #f4faf4bd, #e5e0f1a6 70%, #e8eef4a8);
+}
+.welcome-glass-stage[data-theme='light'] .welcome-brand-glass {
+  background: linear-gradient(145deg, #ffffffed, #f3f0fff0);
+  border-color: #ffffff;
+  box-shadow: 0 24px 56px #2126492e, inset 0 1px 0 #fff;
+}
+.welcome-glass-stage[data-theme='light'] :is(.welcome-glass-title, .welcome-portal-headline) {
+  color: #1c2b47;
+  text-shadow: none;
+}
+.welcome-glass-stage[data-theme='light'] .welcome-glass-role { color: #305e6a; }
+.welcome-glass-stage[data-theme='light'] :is(.welcome-glass-tagline, .welcome-portal-subtext) { color: #48526a; }
+.welcome-glass-stage[data-theme='light'] .welcome-glass-divider {
+  background: linear-gradient(90deg, transparent, #b0a8cd, transparent);
+}
+.welcome-glass-stage[data-theme='light'] :is(.welcome-menu-glass-btn, .welcome-status-pill, .welcome-admin-corner-btn, .welcome-theme-switch) {
+  background: #fffef7ed;
+  border-color: #fff;
+  color: #30285c;
+  box-shadow: 0 4px 14px #2126491c;
+}
+.welcome-glass-stage[data-theme='light'] .welcome-theme-switch button,
+.welcome-glass-stage[data-theme='light'] .welcome-status-pill svg { color: inherit; }
+.welcome-glass-stage[data-theme='light'] :is(.welcome-theme-switch button:hover, .welcome-menu-glass-btn:hover) {
+  background: #eae3f8;
+}
+.welcome-glass-stage[data-theme='light'] .welcome-theme-switch button[aria-pressed='true'] {
+  background: #4b3798;
+  color: white;
+}
+.welcome-glass-stage[data-theme='light'] .welcome-user-hero-btn {
+  background: linear-gradient(120deg, #4b3798, #22617f);
+}
+.welcome-glass-stage[data-theme='light'] button:focus-visible { outline-color: #4b3798; }
+
+.app-shell-customer .customer-contact-fields {
+  --contact-bg: #f3f0fc;
+  --contact-border: #d0c5ed;
+  --contact-input-border: #9d8bc3;
+}
+.customer-contact-fields .field-group {
+  min-width: 0;
+  padding: clamp(.7rem, 2.5vw, 1rem);
+  border: 1px solid var(--contact-border);
+  border-radius: 14px;
+  background: var(--contact-bg);
+}
+.app-shell-customer .customer-contact-fields .field-label {
+  font-size: clamp(1rem, 2.5vw, 1.12rem);
+  font-weight: 800;
+  line-height: 1.4;
+}
+.app-shell-customer .customer-contact-fields .field-label > span:nth-child(2) { min-width: 0; }
+.customer-contact-fields .field-icon-pill {
+  background: var(--customer-violet-light);
+  color: var(--customer-violet);
+}
+.app-shell-customer .customer-contact-fields .field-input:not(.field-input-error) {
+  border-color: var(--contact-input-border);
+}
+.app-shell-customer .customer-contact-fields .field-input { min-height: 52px; }
+.customer-contact-fields .field-input::placeholder { color: var(--customer-muted); opacity: 1; }
+
+@media screen {
+  .app-shell-customer[data-theme='dark'] {
+    color-scheme: dark;
+    --customer-ink: #f1eef9;
+    --customer-muted: #b8bfd2;
+    --customer-line: #3d4661;
+    --customer-violet: #d1c1ff;
+    --customer-violet-light: #342753;
+    --customer-teal: #93e5d3;
+    --customer-teal-light: #163c3a;
+    --color-surface: #1c2337;
+    --color-surface-subtle: #242d46;
+    --color-border: var(--customer-line);
+    --color-border-strong: #69738e;
+    --color-text: var(--customer-ink);
+    --color-text-secondary: var(--customer-muted);
+    --color-text-muted: var(--customer-muted);
+    --color-emerald: var(--customer-teal);
+    --color-error: #ffabb9;
+    --color-error-bg: #432638;
+    --color-info-bg: #303657;
+    --color-warning: #ffe1a4;
+    --color-warning-bg: #46371f;
+    --color-success: var(--customer-teal);
+    --color-success-bg: var(--customer-teal-light);
+    background: radial-gradient(ellipse at top left, #23314c, transparent 48rem),
+      radial-gradient(ellipse at right 12%, #231d3e, transparent 40rem), #111626;
+  }
+
+  .app-shell-customer[data-theme='dark']:has(.customer-service-scene) { background: #101825; }
+
+  .app-shell-customer[data-theme='dark'] :is(
+    .app-header, .bottom-nav, .customer-food-dock, .glass-detail-card, .colorful-step-tabs,
+    .home-glass-cat-card, .meal-category-card, .food-card-btn, .customer-actionbar, .customer-dish-toolbar,
+    .customer-review-meal, .customer-summary-tools, .customer-summary-followup, .customer-selector-empty
+  ) {
+    background: var(--color-surface);
+    border-color: var(--customer-line);
+    box-shadow: 0 6px 18px #080b163d;
+  }
+
+  .app-shell-customer[data-theme='dark'] :is(
+    .field-input, .field-textarea, .search-input,
+    .btn-outline:where(:not(.customer-gold-button)), .cat-pill, .suggestion-chip, .step-count-pill
+  ),
+  .app-shell-customer[data-theme='dark'] #order-guest-count {
+    background: #141b2d;
+    border-color: #606b87;
+    color: var(--customer-ink);
+  }
+
+  .app-shell-customer[data-theme='dark'] :is(.field-input-error, .field-input[aria-invalid='true'], .field-textarea[aria-invalid='true']) {
+    border-color: var(--color-error);
+  }
+
+  .app-shell-customer[data-theme='dark'] :is(
+    .customer-category-english, .bottom-nav-btn, .colorful-step-tabs .step-tab-btn,
+    .meal-category-desc
+  ) { color: var(--customer-muted); }
+
+  .app-shell-customer[data-theme='dark'] :is(
+    .bottom-nav-btn[aria-current='page'], .bottom-nav-btn:hover, .colorful-step-tabs .step-tab-btn-active,
+    .cat-pill-active, .suggestion-chip-active, .meal-count-pill, .food-card-badge, .meal-category-arrow,
+    .customer-review-meal h3
+  ) {
+    background: var(--customer-violet-light);
+    border-color: transparent;
+    color: var(--customer-violet);
+  }
+  .app-shell-customer[data-theme='dark'] :is(.cat-pill-active, .suggestion-chip-active) .customer-category-english { color: inherit; }
+
+  .app-shell-customer[data-theme='dark'] :is(.meal-category-card-active, .food-card-btn-selected, .food-card-badge-selected, .meal-selected-pill) {
+    background: var(--customer-teal-light);
+    border-color: #477e76;
+    color: var(--customer-teal);
+  }
+
+  .app-shell-customer[data-theme='dark'] :is(.customer-service-option, .customer-service-icon, .home-glass-cat-thumb-wrap) {
+    background: var(--color-surface-subtle);
+    border-color: var(--customer-line);
+  }
+  .app-shell-customer[data-theme='dark'] .customer-service-option[data-service='labour'] { background: var(--customer-teal-light); }
+  .app-shell-customer[data-theme='dark'] .customer-service-option[aria-pressed='true'] { border-color: currentColor; }
+  .app-shell-customer[data-theme='dark'] .customer-review-group li { border-color: var(--customer-line); }
+  .app-shell-customer[data-theme='dark'] .customer-review-group li .btn { color: var(--color-error); }
+  .app-shell-customer[data-theme='dark'] .alert-error { color: var(--color-error); }
+  .app-shell-customer[data-theme='dark'] .alert-warning { color: var(--color-warning); }
+  .app-shell-customer[data-theme='dark'] .field-status-done {
+    background: var(--customer-teal-light);
+    color: var(--customer-teal);
+  }
+  .app-shell-customer[data-theme='dark'] .customer-contact-fields {
+    --contact-bg: #28223e;
+    --contact-border: #51446d;
+    --contact-input-border: #8c7caf;
+  }
+  .app-shell-customer[data-theme='dark'] :is(button, input, textarea):focus-visible { outline-color: #bca7ff; }
+}

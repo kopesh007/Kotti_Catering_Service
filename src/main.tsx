@@ -12,6 +12,7 @@ import './styles/global.css';
 import './styles/components.css';
 import './styles/admin.css';
 import './styles/customer.css';
+import './styles/customer-themes.css';
 
 const catalogRepository = new CloudCatalogRepository();
 const orderRepository = new OrderRepository(undefined, new CloudOrderService());

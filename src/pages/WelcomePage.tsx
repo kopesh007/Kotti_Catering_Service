@@ -3,12 +3,16 @@ import { Icon } from '../components/ui/Icon';
 import { TA } from '../i18n/ta';
 
 interface WelcomePageProps {
+  theme: 'light' | 'dark';
+  onChangeTheme: (theme: 'light' | 'dark') => void;
   onEnterUserPortal: () => void;
   onEnterAdminPortal?: () => void;
   onBrowseMenu: () => void;
 }
 
 export function WelcomePage({
+  theme,
+  onChangeTheme,
   onEnterUserPortal,
   onEnterAdminPortal,
   onBrowseMenu,
@@ -36,7 +40,7 @@ export function WelcomePage({
   };
 
   return (
-    <div className="welcome-glass-stage">
+    <div className="welcome-glass-stage" data-theme={theme}>
       <a className="skip-link" href="#welcome-content">{TA.app.skipToContent}</a>
       <div className="welcome-bg-layer" aria-hidden="true">
         <img
@@ -75,17 +79,29 @@ export function WelcomePage({
           <span>{TA.welcome.onDevice}</span>
         </div>
 
-        {onEnterAdminPortal ? (
-          <button
-            type="button"
-            className="welcome-admin-corner-btn"
-            onClick={onEnterAdminPortal}
-            aria-label={`${TA.welcome.adminPortalCta} — ${TA.welcome.goAdminCta}`}
-          >
-            <Icon name="lock" size={14} />
-            <span>{TA.welcome.adminPortalTitle}</span>
-          </button>
-        ) : null}
+        <div className="welcome-top-actions">
+          <div className="welcome-theme-switch" role="group" aria-label={TA.welcome.themeLabel}>
+            <button type="button" aria-pressed={theme === 'light'} onClick={() => onChangeTheme('light')}>
+              <Icon name="sun" size={16} />
+              {TA.welcome.lightTheme}
+            </button>
+            <button type="button" aria-pressed={theme === 'dark'} onClick={() => onChangeTheme('dark')}>
+              <Icon name="moon" size={16} />
+              {TA.welcome.darkTheme}
+            </button>
+          </div>
+          {onEnterAdminPortal ? (
+            <button
+              type="button"
+              className="welcome-admin-corner-btn"
+              onClick={onEnterAdminPortal}
+              aria-label={`${TA.welcome.adminPortalCta} — ${TA.welcome.goAdminCta}`}
+            >
+              <Icon name="lock" size={14} />
+              <span>{TA.welcome.adminPortalTitle}</span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="welcome-glass-container">

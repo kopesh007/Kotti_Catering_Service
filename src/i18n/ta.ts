@@ -33,6 +33,9 @@ export const TA = {
   },
 
   welcome: {
+    themeLabel: 'திரைத் தோற்றம்',
+    lightTheme: 'வெளிச்சம்',
+    darkTheme: 'இருள்',
     headline: 'உங்கள் விசேஷத்துக்கான உணவுப் பட்டியல்',
     onDevice: 'இந்தச் சாதனத்தில் சேமிப்பு',
     subtext:
