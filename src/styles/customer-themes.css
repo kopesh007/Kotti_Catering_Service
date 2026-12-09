@@ -79,20 +79,20 @@
 }
 .welcome-glass-stage[data-theme='light'] button:focus-visible { outline-color: #4b3798; }
 
-.app-shell-customer .customer-contact-fields {
-  --contact-bg: #f3f0fc;
-  --contact-border: #d0c5ed;
-  --contact-input-border: #9d8bc3;
-  gap: .75rem;
+.app-shell-customer .order-form-compact-stack {
+  --details-bg: #f3f0fc;
+  --details-border: #d0c5ed;
+  --details-input-border: #9d8bc3;
 }
-.customer-contact-fields .field-group {
+.order-form-compact-stack .form-grid-two { gap: .75rem; }
+.order-form-compact-stack :is(.form-grid > .field-group, .glass-detail-card > .field-group, .field-with-suggestions) {
   min-width: 0;
   padding: clamp(.7rem, 2.5vw, 1rem);
-  border: 1px solid var(--contact-border);
+  border: 1px solid var(--details-border);
   border-radius: 14px;
-  background: var(--contact-bg);
+  background: var(--details-bg);
 }
-.app-shell-customer .customer-contact-fields .field-label {
+.app-shell-customer .order-form-compact-stack .field-label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: baseline;
@@ -102,17 +102,18 @@
   font-weight: 800;
   line-height: 1.4;
 }
-.customer-contact-fields .field-label-row { flex-wrap: nowrap; }
-.customer-contact-fields .field-icon-pill {
+.order-form-compact-stack .field-label-row { flex-wrap: nowrap; }
+.order-form-compact-stack .field-icon-pill {
   align-self: start;
   background: var(--customer-violet-light);
   color: var(--customer-violet);
 }
-.app-shell-customer .customer-contact-fields .field-input:not(.field-input-error) {
-  border-color: var(--contact-input-border);
+.app-shell-customer .order-form-compact-stack :is(.field-input, .field-textarea):not([aria-invalid='true']) {
+  border-color: var(--details-input-border);
 }
-.app-shell-customer .customer-contact-fields .field-input { min-height: 52px; }
-.customer-contact-fields .field-input::placeholder { color: var(--customer-muted); opacity: 1; }
+.app-shell-customer .order-form-compact-stack .field-input { min-height: 52px; }
+.order-form-compact-stack .field-textarea { min-height: 78px; }
+.order-form-compact-stack :is(.field-input, .field-textarea)::placeholder { color: var(--customer-muted); opacity: 1; }
 
 @media screen {
   .app-shell-customer[data-theme='dark'] {
@@ -209,7 +210,7 @@
     background: var(--customer-teal-light);
     color: var(--customer-teal);
   }
-  .app-shell-customer[data-theme='dark'] .customer-contact-fields .field-icon-pill {
+  .app-shell-customer[data-theme='dark'] .order-form-compact-stack .field-icon-pill {
     background: var(--customer-violet-light);
     color: var(--customer-violet);
   }
@@ -217,10 +218,10 @@
     background: var(--customer-teal-light);
     color: var(--customer-teal);
   }
-  .app-shell-customer[data-theme='dark'] .customer-contact-fields {
-    --contact-bg: #28223e;
-    --contact-border: #51446d;
-    --contact-input-border: #8c7caf;
+  .app-shell-customer[data-theme='dark'] .order-form-compact-stack {
+    --details-bg: #28223e;
+    --details-border: #51446d;
+    --details-input-border: #8c7caf;
   }
   .app-shell-customer[data-theme='dark'] :is(button, input, textarea):focus-visible { outline-color: #bca7ff; }
 }

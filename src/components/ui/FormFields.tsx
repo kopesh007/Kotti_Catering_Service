@@ -168,7 +168,7 @@ export function SuggestionField({
   };
 
   return (
-    <div className="section-stack" style={{ gap: '10px' }}>
+    <div className="section-stack field-with-suggestions" style={{ gap: '10px' }}>
       <TextField {...rest} value={value} onChange={onChange} />
       <div className="chip-row chip-row-scroll" role="group" aria-label={`${rest.label} பரிந்துரைகள்`}>
         {suggestions.map((suggestion) => {

@@ -103,7 +103,13 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     const name = await screen.findByRole('textbox', { name: TA.orderForm.customerNameLabel });
     const phone = screen.getByRole('textbox', { name: TA.orderForm.phoneLabel });
     expect(name.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
-    expect(name.closest('.customer-contact-fields')).toBe(phone.closest('.customer-contact-fields'));
+    const details = name.closest('.order-form-compact-stack');
+    expect(details).not.toBeNull();
+    expect(phone.closest('.order-form-compact-stack')).toBe(details);
+    for (const id of ['order-ceremony', 'order-event-date', 'order-location', 'order-notes']) {
+      expect(details?.querySelector(`label[for="${id}"]`)).toBeTruthy();
+      expect(details?.querySelector(`#${id}`)).toBeTruthy();
+    }
 
     unmount();
     await renderIsolatedApp('welcome');

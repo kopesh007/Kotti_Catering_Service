@@ -51,7 +51,7 @@ export function OrderForm({ customer, errors, onChange }: OrderFormProps) {
           ) : null}
         </div>
 
-        <div className="form-grid form-grid-two customer-contact-fields">
+        <div className="form-grid form-grid-two">
           <TextField
             id="order-customer-name"
             label={TA.orderForm.customerNameLabel}
