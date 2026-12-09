@@ -27,24 +27,24 @@ export class CloudCatalogRepository extends CatalogRepository {
     return this.mutate<FoodCategory>('createCategory', input, photo);
   }
 
-  override updateCategory({ photo, ...input }: UpdateFoodCategoryInput) {
-    return this.mutate<FoodCategory>('updateCategory', input, photo);
+  override updateCategory({ photo, ...input }: UpdateFoodCategoryInput, expectedVersion?: number) {
+    return this.mutate<FoodCategory>('updateCategory', input, photo, expectedVersion);
   }
 
-  override deleteCategory(id: string) {
-    return this.mutate<{ deletedCategory: boolean; deletedItemsCount: number }>('deleteCategory', id);
+  override deleteCategory(id: string, expectedVersion?: number) {
+    return this.mutate<{ deletedCategory: boolean; deletedItemsCount: number }>('deleteCategory', id, undefined, expectedVersion);
   }
 
   override createFoodItem({ photo, ...input }: CreateFoodItemInput) {
     return this.mutate<FoodItem>('createFoodItem', input, photo);
   }
 
-  override updateFoodItem({ photo, ...input }: UpdateFoodItemInput) {
-    return this.mutate<FoodItem>('updateFoodItem', input, photo);
+  override updateFoodItem({ photo, ...input }: UpdateFoodItemInput, expectedVersion?: number) {
+    return this.mutate<FoodItem>('updateFoodItem', input, photo, expectedVersion);
   }
 
-  override deleteFoodItem(id: string) {
-    return this.mutate<void>('deleteFoodItem', id);
+  override deleteFoodItem(id: string, expectedVersion?: number) {
+    return this.mutate<void>('deleteFoodItem', id, undefined, expectedVersion);
   }
 
   async hasLocalMenuChanges(): Promise<boolean> {
@@ -95,19 +95,19 @@ export class CloudCatalogRepository extends CatalogRepository {
     return { uploaded, failed };
   }
 
-  private async mutate<T>(operation: string, input: unknown, photo?: File): Promise<DbResult<T>> {
+  private async mutate<T>(operation: string, input: unknown, photo?: File, expectedVersion?: number): Promise<DbResult<T>> {
     if (photo && !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(photo.type)) {
       return { ok: false, errorMessage: TA.admin.itemManager.imageUploadFailedError };
     }
     if (photo && photo.size > 3_000_000) return { ok: false, errorMessage: TA.admin.itemManager.cloudPhotoSize };
     const form = new FormData();
-    form.append('command', JSON.stringify({ operation, input }));
+    form.append('command', JSON.stringify({ operation, input, expectedVersion }));
     if (photo) form.append('photo', photo);
 
     try {
       const response = await cloudRequest('admin-catalog', { method: 'POST', body: form });
       if (response.status === 401) return { ok: false, errorMessage: TA.admin.loginTitle };
-      if (response.status === 409) return { ok: false, errorMessage: TA.cloud.catalogChanged };
+      if (response.status === 409) return { ok: false, errorCode: 'CONFLICT', errorMessage: TA.cloud.adminCatalogConflict };
       const result: DbResult<T> = await response.json();
       return result.ok ? result : { ...result, errorMessage: result.errorMessage ?? TA.home.storageUnavailable };
     } catch {

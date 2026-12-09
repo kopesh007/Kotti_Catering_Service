@@ -18,13 +18,15 @@ interface FoodItemManagerExtendedProps extends FoodItemManagerProps {
 
 export function FoodItemManager({
   categories,
+  catalogVersion,
   items,
   mediaRepository = defaultMediaRepository,
   onCreateItem,
   onUpdateItem,
   onDeleteItem,
 }: FoodItemManagerExtendedProps) {
-  const [editingItemId, setEditingItemId] = useState<EntityId | null>(null);
+  const [edit, setEdit] = useState<{ id: EntityId; version?: number } | null>(null);
+  const editingItemId = edit?.id;
   const [assignments, setAssignments] = useState<FoodMealAssignment[]>([]);
   const [nameTa, setNameTa] = useState('');
   const [descriptionTa, setDescriptionTa] = useState('');
@@ -39,7 +41,7 @@ export function FoodItemManager({
 
   const [filterCatId, setFilterCatId] = useState<EntityId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [pendingDelete, setPendingDelete] = useState<FoodItem | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<(FoodItem & { catalogVersion?: number }) | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
@@ -64,7 +66,7 @@ export function FoodItemManager({
   };
 
   const resetForm = () => {
-    setEditingItemId(null);
+    setEdit(null);
     setAssignments([]);
     setNameTa('');
     setDescriptionTa('');
@@ -79,7 +81,7 @@ export function FoodItemManager({
   };
 
   const startEdit = (item: FoodItem) => {
-    setEditingItemId(item.id);
+    setEdit({ id: item.id, version: catalogVersion });
     setAssignments(getFoodMealAssignments(item));
     setNameTa(item.nameTa);
     setDescriptionTa(item.descriptionTa ?? '');
@@ -155,7 +157,7 @@ export function FoodItemManager({
         photo: photo ?? undefined,
       };
       const saved = editingItemId
-        ? await onUpdateItem({ ...fields, id: editingItemId })
+        ? await onUpdateItem({ ...fields, id: editingItemId }, edit?.version)
         : await onCreateItem(fields);
       if (!saved) return;
 
@@ -171,11 +173,12 @@ export function FoodItemManager({
 
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
-    if (!(await onDeleteItem(pendingDelete.id))) return;
-    if (editingItemId === pendingDelete.id) {
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!(await onDeleteItem(target.id, target.catalogVersion))) return;
+    if (editingItemId === target.id) {
       resetForm();
     }
-    setPendingDelete(null);
     setStatusMessage(labels.deletedToast);
   };
 
@@ -402,7 +405,7 @@ export function FoodItemManager({
                 <Button
                   variant="danger"
                   disabled={isSubmitting}
-                  onClick={() => setPendingDelete(item)}
+                  onClick={() => setPendingDelete({ ...item, catalogVersion })}
                   aria-label={`${labels.deleteButton} — ${item.nameTa}`}
                 >
                   <Icon name="trash" size={16} />

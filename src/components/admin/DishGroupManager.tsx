@@ -11,15 +11,17 @@ import { TextField } from '../ui/FormFields';
 
 interface DishGroupManagerProps {
   category: FoodCategory;
-  onUpdate: (input: UpdateFoodCategoryInput) => Promise<boolean>;
+  catalogVersion?: number;
+  onUpdate: (input: UpdateFoodCategoryInput, expectedVersion?: number) => Promise<boolean>;
 }
 
-export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
+export function DishGroupManager({ category, catalogVersion, onUpdate }: DishGroupManagerProps) {
+  const [edit, setEdit] = useState<{ id: string; version?: number } | null>(null);
+  const editingId = edit?.id;
   const [photo, setPhoto] = useState<File | null>(null);
   const [nameTa, setNameTa] = useState('');
   const [nameEn, setNameEn] = useState('');
-  const [pendingDelete, setPendingDelete] = useState<DishGroup | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<(DishGroup & { catalogVersion?: number }) | null>(null);
   const [busy, setBusy] = useState(false);
   const labels = TA.admin.catalog;
   const actions = TA.admin.categoryManager;
@@ -27,16 +29,16 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
   const editingGroup = groups.find((group) => group.id === editingId);
 
   function resetForm() {
-    setEditingId(null);
+    setEdit(null);
     setNameTa('');
     setNameEn('');
     setPhoto(null);
   }
 
-  async function save(change: Omit<UpdateFoodCategoryInput, 'id'>) {
+  async function save(change: Omit<UpdateFoodCategoryInput, 'id'>, expectedVersion = catalogVersion) {
     setBusy(true);
     try {
-      return await onUpdate({ id: category.id, ...change });
+      return await onUpdate({ id: category.id, ...change }, expectedVersion);
     } finally {
       setBusy(false);
     }
@@ -50,7 +52,7 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
     const dishGroups = editingId
       ? groups.map((group) => group.id === id ? { ...group, ...names } : group)
       : [...groups, { id, ...names }];
-    if (await save({ dishGroups, photo: photo ?? undefined, photoGroupId: photo ? id : undefined })) {
+    if (await save({ dishGroups, photo: photo ?? undefined, photoGroupId: photo ? id : undefined }, edit?.version)) {
       resetForm();
     }
   }
@@ -72,12 +74,12 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
             </div>
             <div className="btn-row">
               <Button variant="outline" size="sm" disabled={busy} onClick={() => {
-                setEditingId(group.id);
+                setEdit({ id: group.id, version: catalogVersion });
                 setPhoto(null);
                 setNameTa(group.nameTa);
                 setNameEn(group.nameEn ?? '');
               }}>{actions.editButton}</Button>
-              <Button variant="danger" size="sm" disabled={busy} onClick={() => setPendingDelete(group)}>
+              <Button variant="danger" size="sm" disabled={busy} onClick={() => setPendingDelete({ ...group, catalogVersion })}>
                 {labels.deleteGroup}
               </Button>
             </div>
@@ -105,7 +107,7 @@ export function DishGroupManager({ category, onUpdate }: DishGroupManagerProps) 
           if (!pendingDelete || busy) return;
           const id = pendingDelete.id;
           setPendingDelete(null);
-          void save({ dishGroups: groups.filter((group) => group.id !== id) }).then((saved) => {
+          void save({ dishGroups: groups.filter((group) => group.id !== id) }, pendingDelete.catalogVersion).then((saved) => {
             if (saved && editingId === id) resetForm();
           });
         }}

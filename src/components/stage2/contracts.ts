@@ -14,18 +14,20 @@ import type { CreateFoodItemInput, DishRole, FoodItem, UpdateFoodItemInput } fro
  */
 
 export interface FoodCategoryManagerProps {
+  catalogVersion?: number;
   categories: FoodCategory[];
   onCreateCategory: (input: CreateFoodCategoryInput) => Promise<boolean>;
-  onUpdateCategory: (input: UpdateFoodCategoryInput) => Promise<boolean>;
-  onDeleteCategory: (categoryId: EntityId) => Promise<boolean>;
+  onUpdateCategory: (input: UpdateFoodCategoryInput, expectedVersion?: number) => Promise<boolean>;
+  onDeleteCategory: (categoryId: EntityId, expectedVersion?: number) => Promise<boolean>;
 }
 
 export interface FoodItemManagerProps {
+  catalogVersion?: number;
   categories: FoodCategory[];
   items: FoodItem[];
   onCreateItem: (input: CreateFoodItemInput) => Promise<boolean>;
-  onUpdateItem: (input: UpdateFoodItemInput) => Promise<boolean>;
-  onDeleteItem: (itemId: EntityId) => Promise<boolean>;
+  onUpdateItem: (input: UpdateFoodItemInput, expectedVersion?: number) => Promise<boolean>;
+  onDeleteItem: (itemId: EntityId, expectedVersion?: number) => Promise<boolean>;
 }
 
 export interface FoodListProps {

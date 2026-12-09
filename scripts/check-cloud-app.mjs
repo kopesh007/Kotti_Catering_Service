@@ -21,19 +21,33 @@ async function call(action, { method = 'GET', body, signedIn = false, source = o
   }));
 }
 
-async function mutate(operation, input, photo) {
+async function sendCatalogCommand(operation, input, photo, expectedVersion) {
   const form = new FormData();
-  form.append('command', JSON.stringify({ operation, input }));
+  form.append('command', JSON.stringify({ operation, input, expectedVersion }));
   if (photo) form.append('photo', photo);
-  const response = await call('admin-catalog', { method: 'POST', signedIn: true, body: form });
+  return call('admin-catalog', { method: 'POST', signedIn: true, body: form });
+}
+
+async function mutate(operation, input, photo, expectedVersion) {
+  const response = await sendCatalogCommand(operation, input, photo, expectedVersion);
   assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
   return (await response.json()).data;
+}
+
+async function adminCatalog() {
+  const response = await call('admin-catalog', { signedIn: true });
+  assert.equal(response.status, 200);
+  const snapshot = await response.json();
+  assert.ok(Number.isInteger(snapshot.version));
+  return snapshot;
 }
 
 try {
   const initial = await call('catalog');
   assert.equal(initial.status, 200);
-  assert.ok((await initial.json()).items.length > 0);
+  const initialCatalog = await initial.json();
+  assert.ok(initialCatalog.items.length > 0);
+  assert.equal(initialCatalog.version, undefined);
   assert.equal((await call('admin-orders')).status, 401);
   assert.equal((await call('admin-catalog', { method: 'POST' })).status, 401);
   assert.equal((await call('login', { method: 'POST', source: 'https://example.org', body: { email, password } })).status, 403);
@@ -60,6 +74,26 @@ try {
   const updatedMeal = await mutate('updateCategory', { id: meal.id, photoGroupId: 'main', dishGroups: [{ id: 'main', nameTa: 'முக்கிய உணவு' }] }, photo);
   trackPhoto(updatedMeal.dishGroups[0].imageRef);
   assert.equal(updatedMeal.coverImageRef, meal.coverImageRef);
+
+  const { version: openedVersion } = await adminCatalog();
+  await mutate('updateCategory', {
+    id: meal.id,
+    dishGroups: [
+      { id: 'main', nameTa: 'Main dishes' },
+      { id: 'special', nameTa: 'Special dishes' },
+    ],
+  }, undefined, openedVersion);
+  for (const [operation, input] of [
+    ['updateCategory', { id: meal.id, dishGroups: [{ id: 'main', nameTa: 'Main dishes' }] }],
+    ['deleteCategory', meal.id],
+  ]) {
+    const stale = await sendCatalogCommand(operation, input, undefined, openedVersion);
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).errorCode, 'CONFLICT');
+  }
+  const freshCatalog = await adminCatalog();
+  assert.equal(freshCatalog.version, openedVersion + 1);
+  assert.ok(freshCatalog.categories.find(({ id }) => id === meal.id)?.dishGroups.some(({ id }) => id === 'special'));
   const dish = await mutate('createFoodItem', {
     nameTa: 'சோதனை இட்லி',
     mealAssignments: [{ categoryId: meal.id, dishRole: 'main' }, { categoryId: 'cat_sample_dinner', dishRole: 'side' }],
@@ -144,7 +178,7 @@ try {
   assert.equal((await send(order)).status, 410);
   assert.equal((await call('logout', { method: 'POST', signedIn: true })).status, 200);
   assert.equal((await call('admin-orders', { signedIn: true })).status, 401);
-  console.log('Live Atlas and Cloudinary passed meal, dish-group and item photos, authentication, order dates, concurrent edits, retries and privacy.');
+  console.log('Live Atlas and Cloudinary passed meal, dish-group and item photos, authentication, order dates, concurrent catalog and order edits, retries and privacy.');
 } catch (error) {
   console.error(error?.stack ?? 'Cloud app check failed.');
   process.exitCode = 1;

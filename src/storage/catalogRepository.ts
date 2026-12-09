@@ -20,6 +20,7 @@ import type {
 } from '../models/foodItem';
 
 export interface CatalogSnapshot {
+  version?: number;
   categories: FoodCategory[];
   items: FoodItem[];
   isSampleOnly: boolean;

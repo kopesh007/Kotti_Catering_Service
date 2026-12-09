@@ -30,7 +30,7 @@ const command = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('deleteFoodItem'), input: id }),
   z.object({ operation: z.literal('importCategory'), input: meal.extend({ id }) }),
   z.object({ operation: z.literal('importFoodItem'), input: food.extend({ id }) }),
-]);
+]).and(z.object({ expectedVersion: z.number().int().nonnegative().optional() }));
 
 export async function loadCatalog() {
   const collection = cloudCollection('catalog');
@@ -63,7 +63,8 @@ export async function publicCatalog(includeInactive = false) {
   const catalog = await loadCatalog();
   if (!catalog) throw new Error('Catalog unavailable.');
   const repo = await loadRepository(catalog);
-  return repo.getCatalog({ includeInactive });
+  const snapshot = await repo.getCatalog({ includeInactive });
+  return includeInactive ? { ...snapshot, version: catalog.version } : snapshot;
 }
 
 async function uploadPhoto(cloudinary, file, publicId) {
@@ -83,7 +84,7 @@ async function uploadPhoto(cloudinary, file, publicId) {
 export async function mutateCatalog(rawCommand, file) {
   const parsed = command.safeParse(rawCommand);
   if (!parsed.success) return { status: 400, body: { ok: false } };
-  const { operation, input } = parsed.data;
+  const { operation, input, expectedVersion } = parsed.data;
   const isFood = operation === 'createFoodItem' || operation === 'updateFoodItem' || operation === 'importFoodItem';
   const isMeal = operation === 'createCategory' || operation === 'updateCategory' || operation === 'importCategory';
   const canUpload = isFood || operation === 'createCategory' || operation === 'updateCategory';
@@ -97,6 +98,9 @@ export async function mutateCatalog(rawCommand, file) {
   }
   const catalog = await loadCatalog();
   if (!catalog) throw new Error('Catalog unavailable.');
+  if (expectedVersion !== undefined && expectedVersion !== catalog.version) {
+    return { status: 409, body: { ok: false, errorCode: 'CONFLICT' } };
+  }
   const currentCategory = isMeal ? catalog.categories.find(({ id }) => id === input.id) : undefined;
   const currentFood = operation === 'importFoodItem' ? catalog.items.find(({ id }) => id === input.id) : null;
   if ((operation === 'importCategory' && currentCategory && !currentCategory.isSample) || (currentFood && !currentFood.isSample)) {

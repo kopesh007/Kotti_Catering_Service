@@ -16,12 +16,14 @@ interface CategoryManagerExtendedProps extends FoodCategoryManagerProps {
 
 export function FoodCategoryManager({
   categories,
+  catalogVersion,
   itemCountByCategory = {},
   onCreateCategory,
   onUpdateCategory,
   onDeleteCategory,
 }: CategoryManagerExtendedProps) {
-  const [editingCategoryId, setEditingCategoryId] = useState<EntityId | null>(null);
+  const [edit, setEdit] = useState<{ id: EntityId; version?: number } | null>(null);
+  const editingCategoryId = edit?.id;
   const [photo, setPhoto] = useState<File | null>(null);
   const [nameTa, setNameTa] = useState('');
   const [nameEn, setNameEn] = useState('');
@@ -30,13 +32,13 @@ export function FoodCategoryManager({
   const [formError, setFormError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<FoodCategory | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<(FoodCategory & { catalogVersion?: number }) | null>(null);
 
   const labels = TA.admin.categoryManager;
   const editingCategory = categories.find((category) => category.id === editingCategoryId);
 
   const resetForm = () => {
-    setEditingCategoryId(null);
+    setEdit(null);
     setPhoto(null);
     setNameTa('');
     setNameEn('');
@@ -46,7 +48,7 @@ export function FoodCategoryManager({
   };
 
   const startEdit = (cat: FoodCategory) => {
-    setEditingCategoryId(cat.id);
+    setEdit({ id: cat.id, version: catalogVersion });
     setPhoto(null);
     setNameTa(cat.nameTa);
     setNameEn(getMealEnglishName(cat) ?? '');
@@ -82,7 +84,7 @@ export function FoodCategoryManager({
           descriptionTa: descriptionTa.trim(),
           isActive,
           photo: photo ?? undefined,
-        }))) return;
+        }, edit?.version))) return;
         setStatusMessage(labels.updatedToast);
       } else {
         if (!(await onCreateCategory({
@@ -104,17 +106,18 @@ export function FoodCategoryManager({
     if (!(await onUpdateCategory({
       id: cat.id,
       isActive: !cat.isActive,
-    }))) return;
+    }, catalogVersion))) return;
     setStatusMessage(labels.updatedToast);
   };
 
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
-    if (!(await onDeleteCategory(pendingDelete.id))) return;
-    if (editingCategoryId === pendingDelete.id) {
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!(await onDeleteCategory(target.id, target.catalogVersion))) return;
+    if (editingCategoryId === target.id) {
       resetForm();
     }
-    setPendingDelete(null);
     setStatusMessage(labels.deletedToast);
   };
 
@@ -251,7 +254,7 @@ export function FoodCategoryManager({
                   <Button
                     variant="danger"
                     disabled={isSubmitting}
-                    onClick={() => setPendingDelete(cat)}
+                    onClick={() => setPendingDelete({ ...cat, catalogVersion })}
                     aria-label={`${labels.deleteButton} — ${cat.nameTa}`}
                   >
                     <Icon name="trash" size={16} />

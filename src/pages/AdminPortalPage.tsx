@@ -16,18 +16,17 @@ import { Icon, type IconName } from '../components/ui/Icon';
 import { TA } from '../i18n/ta';
 import type {
   CreateFoodCategoryInput,
-  FoodCategory,
   UpdateFoodCategoryInput,
 } from '../models/category';
 import type { EntityId } from '../models/common';
 import type {
   CreateFoodItemInput,
-  FoodItem,
   UpdateFoodItemInput,
 } from '../models/foodItem';
 import type { CateringOrder } from '../models/order';
 import { CloudCatalogRepository } from '../storage/cloudCatalogRepository';
-import type { CatalogRepository } from '../storage/catalogRepository';
+import type { CatalogRepository, CatalogSnapshot } from '../storage/catalogRepository';
+import type { DbResult } from '../db/dbDriver';
 import type { MediaRepository } from '../storage/mediaRepository';
 
 type AdminTab = 'orders' | 'categories' | 'groups' | 'items' | 'preview';
@@ -88,14 +87,13 @@ export function AdminPortalPage({
   const [selectedMealId, setSelectedMealId] = useState('');
   const [previewMeal, setPreviewMeal] = useState('all');
   const [previewIds, setPreviewIds] = useState<string[]>([]);
-  const [allCategories, setAllCategories] = useState<FoodCategory[]>([]);
-  const [allItems, setAllItems] = useState<FoodItem[]>([]);
+  const [catalog, setCatalog] = useState<CatalogSnapshot>({ categories: [], items: [], isSampleOnly: false });
+  const { categories: allCategories, items: allItems, version: catalogVersion } = catalog;
 
   const refreshAdminCatalog = async () => {
     try {
       const fullCatalog = await catalogRepository.getCatalog({ includeInactive: true });
-      setAllCategories(fullCatalog.categories);
-      setAllItems(fullCatalog.items);
+      setCatalog((current) => (fullCatalog.version ?? 0) >= (current.version ?? 0) ? fullCatalog : current);
     } catch {
       setCatalogError(TA.home.storageUnavailable);
     }
@@ -174,70 +172,47 @@ export function AdminPortalPage({
     await onCatalogUpdated();
   };
 
+  const applyCatalogResult = async (result: DbResult<unknown>) => {
+    if (!result.ok) {
+      if (result.errorCode === 'CONFLICT') await refreshAdminCatalog();
+      setCatalogError(result.errorMessage ?? TA.home.storageErrorTitle);
+      return false;
+    }
+    setCatalogError(null);
+    await syncBothCatalogs();
+    return true;
+  };
+
   const handleCreateCategory = async (input: CreateFoodCategoryInput) => {
-    const res = await catalogRepository.createCategory(input);
-    if (!res.ok) {
-      setCatalogError(res.errorMessage ?? TA.home.storageErrorTitle);
-      return false;
-    }
-    setCatalogError(null);
-    await syncBothCatalogs();
-    return true;
+    return applyCatalogResult(await catalogRepository.createCategory(input));
   };
 
-  const handleUpdateCategory = async (input: UpdateFoodCategoryInput) => {
-    const res = await catalogRepository.updateCategory(input);
-    if (!res.ok) {
-      setCatalogError(res.errorMessage ?? TA.home.storageErrorTitle);
-      return false;
-    }
-    setCatalogError(null);
-    await syncBothCatalogs();
-    return true;
+  const handleUpdateCategory = async (input: UpdateFoodCategoryInput, expectedVersion = catalogVersion) => {
+    const result = cloudCatalog ? await cloudCatalog.updateCategory(input, expectedVersion)
+      : await catalogRepository.updateCategory(input);
+    return applyCatalogResult(result);
   };
 
-  const handleDeleteCategory = async (categoryId: EntityId) => {
-    const res = await catalogRepository.deleteCategory(categoryId);
-    if (!res.ok) {
-      setCatalogError(res.errorMessage ?? TA.home.storageErrorTitle);
-      return false;
-    }
-    setCatalogError(null);
-    await syncBothCatalogs();
-    return true;
+  const handleDeleteCategory = async (categoryId: EntityId, expectedVersion = catalogVersion) => {
+    const result = cloudCatalog ? await cloudCatalog.deleteCategory(categoryId, expectedVersion)
+      : await catalogRepository.deleteCategory(categoryId);
+    return applyCatalogResult(result);
   };
 
   const handleCreateItem = async (input: CreateFoodItemInput) => {
-    const res = await catalogRepository.createFoodItem(input);
-    if (!res.ok) {
-      setCatalogError(res.errorMessage ?? TA.home.storageErrorTitle);
-      return false;
-    }
-    setCatalogError(null);
-    await syncBothCatalogs();
-    return true;
+    return applyCatalogResult(await catalogRepository.createFoodItem(input));
   };
 
-  const handleUpdateItem = async (input: UpdateFoodItemInput) => {
-    const res = await catalogRepository.updateFoodItem(input);
-    if (!res.ok) {
-      setCatalogError(res.errorMessage ?? TA.home.storageErrorTitle);
-      return false;
-    }
-    setCatalogError(null);
-    await syncBothCatalogs();
-    return true;
+  const handleUpdateItem = async (input: UpdateFoodItemInput, expectedVersion = catalogVersion) => {
+    const result = cloudCatalog ? await cloudCatalog.updateFoodItem(input, expectedVersion)
+      : await catalogRepository.updateFoodItem(input);
+    return applyCatalogResult(result);
   };
 
-  const handleDeleteItem = async (itemId: EntityId) => {
-    const res = await catalogRepository.deleteFoodItem(itemId);
-    if (!res.ok) {
-      setCatalogError(res.errorMessage ?? TA.home.storageErrorTitle);
-      return false;
-    }
-    setCatalogError(null);
-    await syncBothCatalogs();
-    return true;
+  const handleDeleteItem = async (itemId: EntityId, expectedVersion = catalogVersion) => {
+    const result = cloudCatalog ? await cloudCatalog.deleteFoodItem(itemId, expectedVersion)
+      : await catalogRepository.deleteFoodItem(itemId);
+    return applyCatalogResult(result);
   };
 
   const selectedMeal = allCategories.find((meal) => meal.id === selectedMealId) ?? allCategories[0];
@@ -382,6 +357,7 @@ export function AdminPortalPage({
             />
           ) : activeTab === 'categories' ? (
             <FoodCategoryManager
+              catalogVersion={catalogVersion}
               categories={allCategories}
               itemCountByCategory={itemCountByCategory}
               onCreateCategory={handleCreateCategory}
@@ -398,7 +374,7 @@ export function AdminPortalPage({
                     {allCategories.map((meal) => <option key={meal.id} value={meal.id}>{meal.nameTa}</option>)}
                   </select>
                 </label>
-                <DishGroupManager key={selectedMeal.id} category={selectedMeal} onUpdate={handleUpdateCategory} />
+                <DishGroupManager key={selectedMeal.id} category={selectedMeal} catalogVersion={catalogVersion} onUpdate={handleUpdateCategory} />
               </div>
             ) : <AlertBanner tone="info">{TA.admin.categoryManager.emptyDesc}</AlertBanner>
           ) : activeTab === 'preview' ? (
@@ -418,6 +394,7 @@ export function AdminPortalPage({
             </div>
           ) : (
             <FoodItemManager
+              catalogVersion={catalogVersion}
               categories={allCategories}
               items={allItems}
               mediaRepository={mediaRepository}
