@@ -58,6 +58,7 @@ body:has(.app-shell-customer) { overflow-x: clip; }
 }
 .welcome-glass-stage button:focus-visible { outline: 3px solid #e4cbff; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
+  .welcome-glass-stage,
   .welcome-glass-stage * { animation: none !important; transition: none !important; }
   .welcome-glass-stage :is(.welcome-bg-slide-2, .welcome-bg-slide-3) { display: none; }
 }
@@ -489,6 +490,7 @@ body:has(.app-shell-customer) { overflow-x: clip; }
   .customer-summary-actions > .btn { font-size: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .app-shell-customer,
   .app-shell-customer * { animation: none !important; transition: none !important; }
 }
 @media screen {
