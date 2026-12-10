@@ -9,7 +9,7 @@ export const customer = {
   customerName: 'சோதனை வாடிக்கையாளர்',
   phoneNumber: '9876543210',
   ceremonyType: 'திருமணம்',
-  eventDate: getTodayOrderDateString(),
+  eventDate: getTodayOrderDateString(new Date(Date.now() + 24 * 60 * 60 * 1_000)),
   eventLocation: 'தஞ்சாவூர்',
   additionalNotes: 'வாழை இலையில் பரிமாறவும்.',
 };
