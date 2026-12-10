@@ -4,7 +4,7 @@ import type { CateringOrder } from '../models/order';
 import { groupSelectedDishes } from './dishGroups';
 import { formatTamilDate } from './orderService';
 
-export const ORDER_SHEET_LETTERHEAD = './images/kotti-order-letterhead.png';
+export const ORDER_SHEET_LETTERHEAD = './images/kotti-order-letterhead.png?v=2';
 
 const WIDTH = 1086;
 const HEIGHT = 1448;

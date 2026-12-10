@@ -779,7 +779,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     const document = new DOMParser().parseFromString(html, 'text/html');
     expect(document.querySelector('svg title')?.textContent).toContain('M. ராஜி & A. கோட்டி');
     expect(document.querySelector('[data-sheet-letterhead]')?.getAttribute('href'))
-      .toBe('./images/kotti-order-letterhead.png');
+      .toBe('./images/kotti-order-letterhead.png?v=2');
     expect(document.querySelector('[data-sheet-service]')).toBeNull();
 
     const labourHtml = buildPrintableOrderHtml({

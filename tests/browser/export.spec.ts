@@ -41,7 +41,7 @@ test('a full order with photos fits one A4 page through print and sharing', asyn
   });
   let releaseArtwork!: () => void;
   const waitForArtwork = new Promise<void>((resolve) => { releaseArtwork = resolve; });
-  await page.route('**/images/kotti-order-letterhead.png', async (route) => {
+  await page.route('**/images/kotti-order-letterhead.png?*', async (route) => {
     await waitForArtwork;
     await route.continue();
   });
