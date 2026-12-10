@@ -23,7 +23,8 @@ const COLUMN_GAP = 22;
 const PANEL_GAP = 18;
 const GROUP_GAP = 7;
 const MEAL_OVERHEAD = MEAL_HEADING_HEIGHT + 9 + 8;
-const NOTE_LINE_HEIGHT = 27;
+const DETAIL_LINE_HEIGHT = 24;
+const DETAIL_PADDING = 12;
 const FONT_FAMILY = "'Noto Sans Tamil', 'Nirmala UI', Latha, 'Tamil MN', sans-serif";
 
 const PALETTE = {
@@ -256,52 +257,59 @@ export function buildReferenceOrderSheet(
   const serviceLabel = serviceName ? [serviceLabels.serviceLabel, serviceName, guestLabel].filter(Boolean).join(' · ') : '';
   const badgeInk = service?.type === 'contract' ? PALETTE.blue : PALETTE.teal;
   const badgeBackground = service?.type === 'contract' ? '#e6f0fa' : '#e5f4ef';
-  const badgeWidth = Math.min(CONTENT_WIDTH / 2, Math.ceil(estimateWidth(serviceLabel, 21, true) + 38));
+  const badgeWidth = Math.min(CONTENT_WIDTH / 2, Math.ceil(estimateWidth(serviceLabel, 20, true) + 30));
   const badgeX = WIDTH - MARGIN - badgeWidth;
-  const orderRef = `${TA.summary.orderRefLabel} ${order.orderNumber}`;
   const title = 'உணவுப் பட்டியல்';
   const accessibleTitle = [TA.brand.name, title, order.orderNumber, serviceLabel].filter(Boolean).join(' · ');
-  const notes = wrapText(details.additionalNotes ? `${TA.summary.notesField} · ${details.additionalNotes}` : '',
-    19, CONTENT_WIDTH - 44);
-
-  const detailsTop = CONTENT_TOP + 88;
-  const fieldX = MARGIN + 22;
-  const fieldGap = 20;
-  const fieldWidth = (CONTENT_WIDTH - 44 - 2 * fieldGap) / 3;
-  const fieldCenter = fieldX + fieldWidth + fieldGap;
-  const fieldRight = fieldCenter + fieldWidth + fieldGap;
-  const field = (label: string, value: string, x: number, y: number, width: number) => {
-    const lines = wrapText(value, 23, width, true);
+  const detailsTop = CONTENT_TOP + 44;
+  const detailsWidth = CONTENT_WIDTH - 2 * DETAIL_PADDING;
+  const fieldX = MARGIN + DETAIL_PADDING;
+  const leadWidth = Math.round(detailsWidth * 0.6);
+  const trailingX = fieldX + leadWidth + DETAIL_PADDING;
+  const trailingWidth = detailsWidth - leadWidth - DETAIL_PADDING;
+  const detailField = (label: string, value: string, x: number, width: number) => {
+    const caption = label.endsWith(':') ? label : `${label}:`;
+    const labelWidth = Math.ceil(estimateWidth(caption, 16));
+    const gap = 8;
+    const valueWidth = width - labelWidth - gap;
+    const lines = wrapText(value, 19, valueWidth, true);
     return {
-      height: 29 + Math.max(1, lines.length) * 27,
-      markup: text(label, x, y, 17, width, { color: PALETTE.muted }) +
-        lines.map((line, i) => text(line, x, y + 29 + i * 27, 23, width, { bold: true })).join(''),
+      height: Math.max(1, lines.length) * DETAIL_LINE_HEIGHT,
+      render: (y: number) => text(caption, x, y, 16, labelWidth, { color: PALETTE.muted }) +
+        lines.map((line, i) => text(line, x + labelWidth + gap, y + i * DETAIL_LINE_HEIGHT, 19, valueWidth,
+          { bold: true })).join(''),
     };
   };
 
-  const firstRow = [
-    field(TA.summary.customerNameField, details.customerName, fieldX, detailsTop + 27, fieldWidth),
-    field(TA.summary.ceremonyField, details.ceremonyType, fieldCenter, detailsTop + 27, fieldWidth),
-    field(TA.summary.dateField, formatTamilDate(details.eventDate), fieldRight, detailsTop + 27, fieldWidth),
+  const detailRows = [
+    [
+      detailField(TA.summary.customerNameField, details.customerName, fieldX, leadWidth),
+      detailField(TA.summary.phoneField, details.phoneNumber, trailingX, trailingWidth),
+    ],
+    [
+      detailField(TA.summary.ceremonyField, details.ceremonyType, fieldX, leadWidth),
+      detailField(TA.summary.dateField, formatTamilDate(details.eventDate), trailingX, trailingWidth),
+    ],
+    [
+      detailField(TA.summary.locationField, details.eventLocation, fieldX, leadWidth),
+      detailField(TA.summary.orderRefLabel, order.orderNumber, trailingX, trailingWidth),
+    ],
   ];
-  const secondRowY = detailsTop + 37 + Math.max(...firstRow.map((entry) => entry.height));
-  const secondRow = [
-    field(TA.summary.locationField, details.eventLocation, fieldX, secondRowY, 2 * fieldWidth + fieldGap),
-    field(TA.summary.phoneField, details.phoneNumber, fieldRight, secondRowY, fieldWidth),
-  ];
-  const detailsBottom = secondRowY + Math.max(...secondRow.map((entry) => entry.height)) - 5;
-  const notesTop = detailsBottom + PANEL_GAP;
-  const notesHeight = notes.length ? notes.length * NOTE_LINE_HEIGHT + 14 : 0;
-  const detailsHeight = (notesHeight ? notesTop + notesHeight : detailsBottom) - detailsTop;
-  // Long customer notes share the same space without pushing the menu below the frame.
-  const detailsScale = Math.min(1, 265 / detailsHeight);
-  const menuTop = detailsTop + detailsHeight * detailsScale + PANEL_GAP;
-  const detailsMarkup = `<g transform="translate(0 ${detailsTop}) scale(1 ${detailsScale}) translate(0 -${detailsTop})">
-    <rect x="${MARGIN}" y="${detailsTop}" width="${CONTENT_WIDTH}" height="${detailsBottom - detailsTop}" rx="12" fill="${PALETTE.background}"/>
-    ${[...firstRow, ...secondRow].map((entry) => entry.markup).join('')}
-    ${notesHeight ? `<rect x="${MARGIN}" y="${notesTop}" width="${CONTENT_WIDTH}" height="${notesHeight}" rx="12" fill="${PALETTE.background}"/>
-      ${notes.map((line, index) => text(line, fieldX, notesTop + 25 + index * NOTE_LINE_HEIGHT, 19, CONTENT_WIDTH - 44,
-        { color: PALETTE.muted })).join('')}` : ''}
+  if (details.additionalNotes.trim()) {
+    detailRows.push([detailField(TA.summary.notesField, details.additionalNotes, fieldX, detailsWidth)]);
+  }
+  let detailBaseline = detailsTop + 24;
+  const detailLines = detailRows.map((row) => {
+    const markup = row.map((field) => field.render(detailBaseline)).join('');
+    detailBaseline += Math.max(...row.map(({ height }) => height));
+    return markup;
+  }).join('');
+  const detailsHeight = detailBaseline - detailsTop - 8;
+  const detailsScale = Math.min(1, 200 / detailsHeight);
+  const menuTop = detailsTop + detailsHeight * detailsScale + DETAIL_PADDING;
+  const detailsMarkup = `<g data-sheet-details="" transform="translate(0 ${detailsTop}) scale(1 ${detailsScale}) translate(0 -${detailsTop})">
+    <rect x="${MARGIN}" y="${detailsTop}" width="${CONTENT_WIDTH}" height="${detailsHeight}" rx="8" fill="${PALETTE.background}"/>
+    ${detailLines}
   </g>`;
 
   const meals = groups.map((meal) => ({ meal, sections: mealSections(meal) }));
@@ -335,11 +343,10 @@ export function buildReferenceOrderSheet(
     font-family="${FONT_FAMILY}" xml:lang="ta" role="img" aria-labelledby="${titleId}" data-sheet-page="">
     <title id="${titleId}">${escapeMarkup(accessibleTitle)}</title>
     <image data-sheet-letterhead="" href="${escapeMarkup(letterhead)}" width="${WIDTH}" height="${HEIGHT}"/>
-    ${text(title, MARGIN, CONTENT_TOP + 35, 35, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
-    ${text(orderRef, WIDTH - MARGIN, CONTENT_TOP + 70, 19, CONTENT_WIDTH / 2, { color: PALETTE.muted, end: true })}
+    ${text(title, MARGIN, CONTENT_TOP + 28, 32, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
     ${serviceLabel ? `<g data-sheet-service="${service?.type}">
-      <rect x="${badgeX}" y="${CONTENT_TOP + 7}" width="${badgeWidth}" height="37" rx="10" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
-      ${text(serviceLabel, badgeX + 18, CONTENT_TOP + 33, 21, badgeWidth - 36, { color: badgeInk, bold: true })}
+      <rect x="${badgeX}" y="${CONTENT_TOP + 2}" width="${badgeWidth}" height="33" rx="8" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
+      ${text(serviceLabel, badgeX + 15, CONTENT_TOP + 25, 20, badgeWidth - 30, { color: badgeInk, bold: true })}
     </g>` : ''}
     ${detailsMarkup}
     ${menuMarkup}

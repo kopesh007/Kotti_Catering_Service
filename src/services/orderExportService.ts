@@ -16,7 +16,7 @@ const LETTERHEAD_TIMEOUT_MS = 30_000;
 const EXPORT_PHOTO_CONCURRENCY = 6;
 const EXPORT_THUMBNAIL_EDGE = 128;
 // Ten pixels per millimetre, with the same A4 margins as the print stylesheet.
-const A4_IMAGE = { width: 2100, height: 2970, x: 90, y: 200, contentWidth: 1920 };
+const A4_IMAGE = { width: 2100, height: 2970, x: 60, y: 100, contentWidth: 1980 };
 let orderLetterhead: Promise<string> | undefined;
 
 export function formatOrderListText(
@@ -174,10 +174,10 @@ export function buildPrintableOrderHtml(
     body { margin: 0; padding: 16px; background: #edf3f8; }
     main { max-width: 895px; margin: auto; }
     main > svg { display: block; width: 100%; height: auto; box-shadow: 0 10px 24px #17355020; }
-    @page { size: A4 portrait; margin: 20mm 9mm; }
+    @page { size: A4 portrait; margin: 10mm 6mm; }
     @media print {
       body { padding: 0; background: white; print-color-adjust: exact; }
-      main { max-width: 192mm; }
+      main { max-width: 198mm; }
       main > svg { box-shadow: none; break-inside: avoid; }
     }
   </style>

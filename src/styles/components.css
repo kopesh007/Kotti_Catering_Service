@@ -3145,7 +3145,7 @@
   background: #ffffff;
   box-shadow: 0 10px 24px #17355025;
 }
-@page { size: A4 portrait; margin: 20mm 9mm; }
+@page { size: A4 portrait; margin: 10mm 6mm; }
 @media print {
   body:has(.reference-order-sheet) .app-shell {
     display: block;
@@ -3166,7 +3166,7 @@
     overflow: visible;
   }
   .reference-order-sheet {
-    max-width: 192mm;
+    max-width: 198mm;
     print-color-adjust: exact;
   }
   .reference-order-sheet > svg {

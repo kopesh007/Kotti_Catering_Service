@@ -49,6 +49,10 @@ test('a full order with photos fits one A4 page through print and sharing', asyn
   await expect(page.locator('[data-sheet-dish]')).toHaveCount(MAX_ORDER_FOOD_ITEMS);
   await expect(page.locator('[data-sheet-dish] > image')).toHaveCount(MAX_ORDER_FOOD_ITEMS);
   await expect(page.locator('[data-sheet-page]')).toHaveCount(1);
+  const details = page.locator('[data-sheet-details]');
+  await expect(details).toContainText(order.customer.customerName);
+  await expect(details).toContainText(order.customer.phoneNumber);
+  await expect(details).toContainText(order.orderNumber);
   const printButton = button(page, TA.summary.printPreviewButton);
   await printButton.click();
   await expect(printButton).toBeDisabled();
@@ -77,12 +81,15 @@ test('a full order with photos fits one A4 page through print and sharing', asyn
     try {
       await proof.setContent(html);
       await proof.emulateMedia({ media: 'print' });
-      await proof.addStyleTag({ content: 'body { width: 210mm; min-height: 297mm; padding: 20mm 9mm; }' });
+      await proof.addStyleTag({ content: 'body { width: 210mm; min-height: 297mm; padding: 10mm 6mm; }' });
       const photos = proof.locator('[data-sheet-dish] > image');
       await expect(photos).toHaveCount(MAX_ORDER_FOOD_ITEMS);
-      const photoBottoms = await photos.evaluateAll((images) => images.map((image) =>
-        Number(image.getAttribute('y')) + Number(image.getAttribute('height'))));
-      expect(Math.max(...photoBottoms)).toBeLessThanOrEqual(1288);
+      const photoBounds = await photos.evaluateAll((images) => images.map((image) => {
+        const top = Number(image.getAttribute('y'));
+        return { top, bottom: top + Number(image.getAttribute('height')) };
+      }));
+      expect(Math.min(...photoBounds.map(({ top }) => top))).toBeLessThan(600);
+      expect(Math.max(...photoBounds.map(({ bottom }) => bottom))).toBeLessThanOrEqual(1288);
       await photos.evaluateAll(async (images) => {
         const sources = new Set(images.map((image) => image.getAttribute('href')!));
         await Promise.all([...sources].map(async (source) => {
