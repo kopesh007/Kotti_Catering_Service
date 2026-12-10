@@ -272,7 +272,7 @@ export function AdminPortalPage({
         <div className="admin-auth-layout">
           <div className="admin-auth-brand">
             <div className="admin-auth-brand-content">
-              <img src="./images/rk-logo.jpg" width="70" height="70" alt="" />
+              <img src="./app-icon-192.png?v=emblem" width="70" height="70" alt="" />
               <p className="admin-brand-name">{TA.brand.name}</p>
               <p className="admin-brand-role">{TA.brand.role}</p>
               <span className="admin-brand-divider" aria-hidden="true" />

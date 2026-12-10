@@ -102,7 +102,7 @@ export function WelcomePage({
           <div className="welcome-brand-hero-split">
             <div className="welcome-brand-crest">
               <img
-                src="./images/rk-logo.jpg"
+                src="./app-icon-192.png?v=emblem"
                 alt=""
                 className="welcome-brand-logo-img"
               />

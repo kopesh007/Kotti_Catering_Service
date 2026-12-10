@@ -29,7 +29,7 @@ export function AppHeader({
         >
           <span className="brand-mark">
             <img
-              src="./images/rk-logo.jpg"
+              src="./app-icon-192.png?v=emblem"
               alt=""
               className="brand-logo-img"
             />
