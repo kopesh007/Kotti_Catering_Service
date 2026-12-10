@@ -11,6 +11,7 @@ import {
 } from '../src/services/orderExportService';
 import { AdminAuthService } from '../src/services/adminAuthService';
 import { AdminCredentialRepository } from '../src/storage/adminCredentialRepository';
+import { createOrUpdateOrder } from '../src/services/orderService';
 import { getTodayOrderDateString } from '../src/services/orderValidation';
 import { CatalogRepository } from '../src/storage/catalogRepository';
 import { DraftRepository } from '../src/storage/draftRepository';
@@ -134,6 +135,50 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
   });
 
+  it.each([
+    { description: 'opens from saved snapshots during a catalog outage', useLiveCatalog: false },
+    { description: 'loads the catalog for an older summary without snapshots', useLiveCatalog: true },
+  ])('$description', async ({ useLiveCatalog }) => {
+    const db = new MemoryDbDriver();
+    await initializeLocalDatabase(db);
+    const catalogRepository = new CatalogRepository(db);
+    const { categories, items, isSampleOnly } = catalogRepository.getSyncSampleCatalog();
+    const orderRepository = new OrderRepository(db);
+    const order = createOrUpdateOrder({
+      existingOrderCount: 0,
+      customer: {
+        customerName: 'Test Customer',
+        phoneNumber: '9876543210',
+        ceremonyType: 'Test Event',
+        eventDate: getTodayOrderDateString(),
+        eventLocation: 'Test Venue',
+        additionalNotes: '',
+      },
+      selectedFoodIds: items.slice(0, 3).map(({ id }) => id),
+      categories,
+      items,
+      usesSampleCatalog: isSampleOnly,
+    });
+    if (useLiveCatalog) order.selectedFoodSnapshots = [];
+    expect((await orderRepository.saveOrder(order)).ok).toBe(true);
+    window.sessionStorage.setItem('kotti_active_summary_v1', order.id);
+    const getCatalog = vi.spyOn(catalogRepository, 'getCatalog');
+    if (!useLiveCatalog) getCatalog.mockRejectedValue(new Error('Catalog unavailable'));
+
+    render(<App
+      orderRepository={orderRepository}
+      draftRepository={new DraftRepository(db)}
+      catalogRepository={catalogRepository}
+      onlineMode
+      skipDbSeed
+    />);
+
+    expect(await screen.findByRole('heading', { name: TA.summary.pageTitle })).toBeTruthy();
+    expect(screen.getByText(items[0].nameTa)).toBeTruthy();
+    expect(screen.getByRole('button', { name: TA.summary.downloadHtmlButton })).toBeTruthy();
+    expect(getCatalog).toHaveBeenCalledTimes(useLiveCatalog ? 1 : 0);
+  });
+
   it('opens the single-account admin sign-in from the index without contacting the public catalog', async () => {
     const { catalogRepository } = await renderIsolatedApp('welcome', false, true, (catalog) => {
       vi.spyOn(catalog, 'getCatalog').mockRejectedValue(new Error('Database unavailable'));
@@ -178,6 +223,19 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       expect(await screen.findByText(TA.cloud.adminSessionExpired)).toBeTruthy();
       expect(screen.getByRole('heading', { name: TA.admin.loginTitle })).toBeTruthy();
       expect(screen.queryByRole('heading', { name: TA.admin.adminWorkspace })).toBeNull();
+
+      expire = false;
+      await signIn();
+      await screen.findByRole('heading', { name: TA.admin.adminWorkspace });
+      logoutStatus = 503;
+      const home = document.querySelector<HTMLButtonElement>('.brand-lockup')!;
+      fireEvent.click(home);
+      expect(await screen.findByText(TA.cloud.adminLogoutFailed)).toBeTruthy();
+      expect(screen.getByRole('heading', { name: TA.admin.adminWorkspace })).toBeTruthy();
+
+      logoutStatus = 200;
+      fireEvent.click(home);
+      expect(await screen.findByText(TA.welcome.headline)).toBeTruthy();
     } finally {
       fetchMock.mockRestore();
     }

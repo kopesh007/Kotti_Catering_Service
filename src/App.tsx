@@ -209,7 +209,6 @@ export function App({
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const requiresCloudCatalog = onlineMode && (route === 'home' || route === 'order-editor' || route === 'summary');
   const [storageError, setStorageError] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<OrderDraft | null>(null);
   const [draftId, setDraftId] = useState<EntityId>(() => initialSession
@@ -239,6 +238,10 @@ export function App({
     () => initialSession?.selectedFoodIds ?? []
   );
   const [activeSummaryOrder, setActiveSummaryOrder] = useState<CateringOrder | null>(null);
+  const summarySnapshotIds = new Set(activeSummaryOrder?.selectedFoodSnapshots.map(({ foodId }) => foodId));
+  const summaryNeedsCatalog = route === 'summary' && activeSummaryOrder !== null &&
+    activeSummaryOrder.selectedFoodIds.some((id) => !summarySnapshotIds.has(id));
+  const requiresCloudCatalog = onlineMode && (route === 'home' || route === 'order-editor' || summaryNeedsCatalog);
   const [summarySavedBanner, setSummarySavedBanner] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const savingOrder = useRef(false);
@@ -246,14 +249,31 @@ export function App({
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [adminOrders, setAdminOrders] = useState<CateringOrder[]>([]);
   const adminSessionVersion = useRef(0);
+  const pendingAdminLogout = useRef<Promise<boolean> | null>(null);
   const clearAdminSession = useCallback(() => {
     adminSessionVersion.current += 1;
     setAdminEmail(null);
     setAdminOrders([]);
   }, []);
+  const logoutAdminSession = useCallback(() => {
+    pendingAdminLogout.current ??= (async () => {
+      if (onlineMode) {
+        const response = await cloudRequest('logout', { method: 'POST' }).catch(() => null);
+        if (!response?.ok) {
+          setStorageError(TA.cloud.adminLogoutFailed);
+          return false;
+        }
+      }
+      clearAdminSession();
+      setStorageError(null);
+      return true;
+    })().finally(() => { pendingAdminLogout.current = null; });
+    return pendingAdminLogout.current;
+  }, [clearAdminSession, onlineMode]);
+
   useEffect(() => {
-    if (route !== 'admin' && adminEmail) clearAdminSession();
-  }, [route, adminEmail, clearAdminSession]);
+    if (route !== 'admin' && adminEmail) void logoutAdminSession();
+  }, [route, adminEmail, logoutAdminSession]);
 
   useEffect(() => {
     if (!requiresCloudCatalog) return;
@@ -455,6 +475,18 @@ export function App({
       }
 
       const cur = navStateRef.current;
+      if (cur.route === 'admin' && adminEmail) {
+        void logoutAdminSession().then((ended) => {
+          if (ended) {
+            rememberSummary(null);
+            setRoute('welcome');
+          } else {
+            window.history.replaceState(null, '', '#/admin');
+          }
+        });
+        return;
+      }
+
       if (cur.route === 'order-editor' && cur.editorStep === 'food') {
         if (cur.editorFoodPreview) {
           setEditorFoodPreview(false);
@@ -487,7 +519,7 @@ export function App({
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [initialRoute, inProgressDraft, persistDraft]);
+  }, [initialRoute, inProgressDraft, persistDraft, adminEmail, logoutAdminSession]);
 
   useEffect(() => {
     if (startupState !== 'ready' || route !== 'order-editor' || isSavingOrder) return;
@@ -531,6 +563,16 @@ export function App({
       }
     }
     setRoute(nextRoute);
+  };
+
+  const returnToWelcome = () => {
+    if (route !== 'admin' || !adminEmail) {
+      navigateToPortal('welcome');
+      return;
+    }
+    void logoutAdminSession().then((ended) => {
+      if (ended) navigateToPortal('welcome');
+    });
   };
 
   const handleStepChange = (next: OrderEditorStep) => {
@@ -773,7 +815,7 @@ export function App({
 
       <AppHeader
         isAdminRoute={isAdminRoute}
-        onGoPortalIndex={() => navigateToPortal('welcome')}
+        onGoPortalIndex={returnToWelcome}
       />
 
       <main id="main-content" className="app-main" tabIndex={-1}>
@@ -793,20 +835,9 @@ export function App({
               setStorageError(null);
               setAdminEmail(email);
             }}
-            onLogout={async () => {
-              if (onlineMode) {
-                const response = await cloudRequest('logout', { method: 'POST' }).catch(() => null);
-                if (!response?.ok) {
-                  setStorageError(TA.cloud.adminLogoutFailed);
-                  return false;
-                }
-              }
-              clearAdminSession();
-              setStorageError(null);
-              return true;
-            }}
+            onLogout={logoutAdminSession}
             onCatalogUpdated={refreshUserCatalog}
-            onBackToPortalIndex={() => navigateToPortal('welcome')}
+            onBackToPortalIndex={returnToWelcome}
             onAuthenticateWithBackend={onAuthenticateAdmin}
           />
         ) : requiresCloudCatalog && catalogState !== 'ready' ? (

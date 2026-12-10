@@ -10,6 +10,8 @@ import {
   groupOrderFoodByCategory,
 } from './orderService';
 
+const EXPORT_IMAGE_TIMEOUT_MS = 10_000;
+
 export function formatOrderListText(
   order: CateringOrder,
   categories: FoodCategory[],
@@ -94,7 +96,9 @@ export async function resolveImageToDataUrl(
 
     if (imageRef && typeof fetch === 'function') {
       const absoluteUrl = new URL(imageRef, window.location.href).href;
-      const resp = await fetch(absoluteUrl);
+      const resp = await fetch(absoluteUrl, {
+        signal: AbortSignal.timeout(EXPORT_IMAGE_TIMEOUT_MS),
+      });
       if (resp.ok) {
         const blob = await resp.blob();
         return await blobToDataUrl(blob);

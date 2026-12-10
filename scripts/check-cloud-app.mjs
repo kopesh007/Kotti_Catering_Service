@@ -57,7 +57,11 @@ try {
   const signedIn = await call('login', { method: 'POST', body: { email, password } });
   assert.equal(signedIn.status, 200);
   cookie = signedIn.headers.get('set-cookie').split(';')[0];
-  assert.match(signedIn.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+  assert.ok(signedIn.headers.get('set-cookie').includes('HttpOnly; SameSite=Strict'));
+  const replacement = await call('login', { method: 'POST', signedIn: true, body: { email, password } });
+  assert.equal(replacement.status, 200);
+  assert.equal((await call('admin-orders', { signedIn: true })).status, 401);
+  cookie = replacement.headers.get('set-cookie').split(';')[0];
 
   const noCommand = new FormData();
   noCommand.set('ignored', 'value');

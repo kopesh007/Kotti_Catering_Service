@@ -58,8 +58,12 @@ export async function loginAdmin(request, { email, password }) {
   const hash = await derive(password, account?.salt ?? '00000000000000000000000000000000', 64, { N: 32768, maxmem: 64 * 1024 * 1024 });
   if (!account || !timingSafeEqual(hash, Buffer.from(account.hash, 'hex'))) return { status: 401 };
 
+  const sessions = cloudCollection('sessions');
+  const previous = readSession(request);
+  if (previous) await sessions.deleteOne({ _id: previous });
+
   const token = randomBytes(32).toString('hex');
-  await cloudCollection('sessions').insertOne({
+  await sessions.insertOne({
     _id: hashToken(token), email, expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
   });
   return { status: 200, cookie: sessionCookie(token, request) };
