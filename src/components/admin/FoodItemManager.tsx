@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { getFoodMealAssignments } from '../../services/mealAssignments';
 import { getDishGroups, showsDishGroups } from '../../services/dishGroups';
+import { CATALOG_PHOTO_ACCEPT } from '../../services/catalogPhoto';
 import { TA } from '../../i18n/ta';
 import type { EntityId } from '../../models/common';
 import type { FoodMealAssignment, FoodItem } from '../../models/foodItem';
@@ -98,7 +99,7 @@ export function FoodItemManager({
   const handlePhotoSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/') || !file.size) {
+    if ((file.type && !file.type.startsWith('image/')) || !file.size) {
       event.currentTarget.value = '';
       setPhoto(null);
       setFormError(labels.imageUploadFailedError);
@@ -273,7 +274,7 @@ export function FoodItemManager({
                     <label className="admin-photo-button">
                       <Icon name="image" size={18} />
                       <span id="admin-item-photo-action">{photo || imageRef || imageAssetId ? labels.replacePhotoButton : labels.uploadPhotoButton}</span>
-                      <input ref={fileInputRef} type="file" accept="image/*" id="admin-item-photo-upload"
+                      <input ref={fileInputRef} type="file" accept={CATALOG_PHOTO_ACCEPT} id="admin-item-photo-upload"
                         aria-labelledby="admin-item-photo-label admin-item-photo-action"
                         aria-describedby={photo ? 'admin-item-photo-name' : undefined}
                         required={!imageAssetId && !imageRef} disabled={isSubmitting} onChange={handlePhotoSelect} />

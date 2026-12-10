@@ -123,7 +123,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(lightAgain.closest('[data-theme]')?.getAttribute('data-theme')).toBe('light');
   });
 
-  it('opens the welcome page during a catalog outage and retries when the menu is needed', async () => {
+  it('collects order details during a catalog outage and retries when the menu is needed', async () => {
     const { catalogRepository } = await renderIsolatedApp('welcome', false, true, (catalog) => {
       vi.spyOn(catalog, 'getCatalog').mockRejectedValueOnce(new Error('Database unavailable'));
     });
@@ -131,10 +131,25 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(catalogRepository.getCatalog).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) }));
+    expect(await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+    for (const [id, value] of [
+      ['order-customer-name', 'Sample Customer'],
+      ['order-phone', '9876543210'],
+      ['order-ceremony', 'Sample Event'],
+      ['order-event-date', getTodayOrderDateString()],
+      ['order-location', 'Sample Venue'],
+    ]) fireEvent.change(document.getElementById(id)!, { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: TA.orderService.toService }));
+    expect(catalogRepository.getCatalog).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.labour) }));
+
     expect(await screen.findByText(TA.cloud.serviceUnavailable)).toBeTruthy();
     expect(screen.queryByText(TA.cloud.networkTitle)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: TA.home.retryStorage }));
-    expect(await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /காலை உணவு.*Morning Breakfast/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: TA.orderService.editService }));
+    fireEvent.click(screen.getByRole('button', { name: TA.orderForm.editDetailsButton }));
+    expect((screen.getByRole('textbox', { name: TA.orderForm.customerNameLabel }) as HTMLInputElement).value).toBe('Sample Customer');
   });
 
   it('creates and edits a cloud order when browser storage is unavailable', async () => {
@@ -180,8 +195,8 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       }
       fireEvent.click(screen.getByRole('button', { name: TA.orderService.toService }));
       fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.labour) }));
-      fireEvent.click(document.querySelector('.meal-category-card')!);
-      fireEvent.click(document.querySelector('.meal-category-card')!);
+      fireEvent.click(await screen.findByRole('button', { name: /காலை உணவு.*Morning Breakfast/ }));
+      fireEvent.click(screen.getByRole('button', { name: /முக்கிய உணவு/ }));
       for (const card of screen.getAllByRole('checkbox').slice(0, 3)) fireEvent.click(card);
       fireEvent.click(screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }));
       await screen.findByRole('heading', { name: TA.summary.pageTitle });
@@ -190,7 +205,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       fireEvent.change(document.getElementById('order-notes')!, { target: { value: 'Edited from this tab' } });
       fireEvent.click(screen.getByRole('button', { name: TA.orderService.toService }));
       fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.labour) }));
-      fireEvent.click(screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }));
+      fireEvent.click(await screen.findByRole('button', { name: TA.orderForm.saveAndViewSummary }));
       await screen.findByRole('heading', { name: TA.summary.pageTitle });
       expect(saved?.customer.additionalNotes).toBe('Edited from this tab');
       expect(indexed).not.toHaveBeenCalled();

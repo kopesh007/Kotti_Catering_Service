@@ -425,6 +425,7 @@ body:has(.app-shell-customer) { overflow-x: clip; }
   backdrop-filter: blur(12px);
 }
 .customer-selection-actions { display: flex; gap: .35rem .55rem; flex-wrap: wrap; }
+.customer-save-error { flex-basis: 100%; margin: 0; scroll-margin-block: .75rem; }
 
 .customer-compact-label { display: none; }
 

@@ -25,7 +25,7 @@ export function AppHeader({
             textAlign: 'left',
             color: 'inherit',
           }}
-          aria-label={`${TA.brand.name} — ${TA.nav.backToPortalIndex}`}
+          aria-label={`${TA.brand.name} ${TA.brand.role} ${TA.brand.tagline} — ${TA.nav.backToPortalIndex}`}
         >
           <span className="brand-mark">
             <img

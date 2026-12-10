@@ -18,6 +18,11 @@ npm run build
 npm run preview
 ```
 
+## Browser checks
+
+Install the test browsers with `npx playwright install --only-shell chromium firefox webkit`.
+Run `npm run build` followed by `npm run test:browser` to check the built app on desktop, Android, iPhone and iPad profiles. The suite uses test orders and catalog fixtures. Set `KOTTI_BROWSER_ORIGIN` to run the same checks against a deployed site.
+
 ## Online operation
 
 Run `npm run dev` at `http://127.0.0.1:5173`, or build and run `npm run preview` at `http://127.0.0.1:4181`. Both include the API. The app requires a live connection and confirms each order with MongoDB before showing the saved summary. Existing offline cache workers are retired during upgrade.

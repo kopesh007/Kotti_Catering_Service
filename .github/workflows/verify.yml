@@ -33,5 +33,9 @@ jobs:
         run: npm test
       - name: Build production bundle
         run: npm run build
+      - name: Install test browsers
+        run: npx playwright install --with-deps --only-shell chromium firefox webkit
+      - name: Check customer and admin flows in browsers
+        run: npm run test:browser
       - name: Check dependency advisories
         run: npm audit --audit-level=moderate

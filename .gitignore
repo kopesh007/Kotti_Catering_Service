@@ -8,3 +8,5 @@ dist/
 .DS_Store
 Thumbs.db
 /.cloud-preview/
+/test-results/
+/playwright-report/

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TA } from '../../i18n/ta';
+import { CATALOG_PHOTO_ACCEPT } from '../../services/catalogPhoto';
 import { FoodProductImage } from '../ui/FoodProductImage';
 import { Icon } from '../ui/Icon';
 
@@ -39,7 +40,7 @@ export function CategoryPhotoPicker({ id, photo, imageRef, imageAssetId, disable
             <span id={`${id}-action`}>{photo || imageRef || imageAssetId ? labels.replacePhotoButton : labels.uploadPhotoButton}</span>
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept={CATALOG_PHOTO_ACCEPT}
               aria-labelledby={`${id}-label ${id}-action`}
               aria-describedby={photo ? `${id}-filename` : undefined}
               disabled={disabled}

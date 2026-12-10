@@ -1,5 +1,5 @@
 import { foodItemsForMeals, getFoodMealAssignments } from '../services/mealAssignments';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createOrUpdateOrder, groupOrderFoodByCategory } from '../services/orderService';
 import { createEmptyCustomerDetails } from '../services/orderValidation';
 import { defaultAdminAuthService, type AdminAuthService } from '../services/adminAuthService';
@@ -30,6 +30,8 @@ import type { DbResult } from '../db/dbDriver';
 import type { MediaRepository } from '../storage/mediaRepository';
 
 type AdminTab = 'orders' | 'categories' | 'groups' | 'items' | 'preview';
+type LoadStatus = 'loading' | 'ready' | 'failed';
+const emptyCatalog: CatalogSnapshot = { categories: [], items: [], isSampleOnly: false };
 
 const adminSections: { id: AdminTab; label: string; icon: IconName }[] = [
   { id: 'orders', label: TA.admin.ordersTab, icon: 'receipt' },
@@ -44,6 +46,7 @@ interface AdminPortalPageProps {
   catalogRepository: CatalogRepository;
   mediaRepository: MediaRepository;
   orders: CateringOrder[];
+  ordersStatus: LoadStatus;
   onRefreshOrders: () => Promise<void> | void;
   onDeleteOrder: (orderId: string) => Promise<boolean>;
   isAuthenticated: boolean;
@@ -63,6 +66,7 @@ export function AdminPortalPage({
   catalogRepository,
   mediaRepository,
   orders,
+  ordersStatus,
   onRefreshOrders,
   onDeleteOrder,
   isAuthenticated,
@@ -87,22 +91,33 @@ export function AdminPortalPage({
   const [selectedMealId, setSelectedMealId] = useState('');
   const [previewMeal, setPreviewMeal] = useState('all');
   const [previewIds, setPreviewIds] = useState<string[]>([]);
-  const [catalog, setCatalog] = useState<CatalogSnapshot>({ categories: [], items: [], isSampleOnly: false });
-  const { categories: allCategories, items: allItems, version: catalogVersion } = catalog;
+  const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [catalogStatus, setCatalogStatus] = useState<LoadStatus>('loading');
+  const catalogRequest = useRef(0);
+  const { categories: allCategories, items: allItems, version: catalogVersion } = catalog ?? emptyCatalog;
 
   const refreshAdminCatalog = async () => {
+    const request = ++catalogRequest.current;
+    setCatalogStatus('loading');
     try {
       const fullCatalog = await catalogRepository.getCatalog({ includeInactive: true });
-      setCatalog((current) => (fullCatalog.version ?? 0) >= (current.version ?? 0) ? fullCatalog : current);
+      if (request !== catalogRequest.current) return;
+      setCatalog((current) => (fullCatalog.version ?? 0) >= (current?.version ?? 0) ? fullCatalog : current);
+      setCatalogStatus('ready');
     } catch {
-      setCatalogError(TA.home.storageUnavailable);
+      if (request === catalogRequest.current) setCatalogStatus('failed');
     }
   };
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      setCatalog(null);
+      setCatalogStatus('loading');
+      return;
+    }
     void refreshAdminCatalog();
     void onRefreshOrders();
+    return () => { catalogRequest.current += 1; };
   }, [isAuthenticated, catalogRepository]);
 
   useEffect(() => {
@@ -127,7 +142,7 @@ export function AdminPortalPage({
       if (result.failed) setCatalogError(TA.cloud.importFailed(result.failed));
       else setStatusMessage(TA.cloud.importDone(result.uploaded));
     } catch {
-      setCatalogError(TA.home.storageUnavailable);
+      setCatalogError(TA.cloud.serviceUnavailable);
     } finally {
       setIsImporting(false);
     }
@@ -336,6 +351,14 @@ export function AdminPortalPage({
         ))}
       </div>
       {catalogError ? <div className="no-print"><AlertBanner tone="error">{catalogError}</AlertBanner></div> : null}
+      {catalogStatus === 'failed' ? (
+        <div className="no-print">
+          <AlertBanner tone="error">
+            <p>{cloudCatalog ? TA.cloud.adminCatalogUnavailable : TA.home.storageUnavailable}</p>
+            <Button variant="outline" onClick={() => void refreshAdminCatalog()}>{TA.home.retryStorage}</Button>
+          </AlertBanner>
+        </div>
+      ) : null}
       {cloudCatalog && statusMessage ? <AlertBanner tone="success">{statusMessage}</AlertBanner> : null}
       {hasLocalCatalog ? (
         <AlertBanner tone="info" title={TA.cloud.importTitle}>
@@ -348,13 +371,22 @@ export function AdminPortalPage({
 
       <div key={activeTab} id="admin-active-panel" className="admin-tab-content section-stack"
         role="tabpanel" aria-labelledby={`admin-tab-${activeTab}`}>
-          {activeTab === 'orders' ? (
+          {activeTab === 'orders' && ordersStatus === 'failed' ? (
+            <AlertBanner tone="error">
+              <p>{TA.cloud.adminOrdersUnavailable}</p>
+              <Button variant="outline" onClick={() => void onRefreshOrders()}>{TA.home.retryStorage}</Button>
+            </AlertBanner>
+          ) : activeTab === 'orders' && ordersStatus === 'loading' ? (
+            <p role="status">{TA.app.loading}</p>
+          ) : activeTab === 'orders' ? (
             <AdminOrderList
               orders={orders}
               categories={allCategories}
               items={allItems}
               onDeleteOrder={onDeleteOrder}
             />
+          ) : !catalog ? (
+            catalogStatus === 'loading' ? <p role="status">{TA.app.loading}</p> : null
           ) : activeTab === 'categories' ? (
             <FoodCategoryManager
               catalogVersion={catalogVersion}

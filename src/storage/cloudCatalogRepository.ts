@@ -3,6 +3,7 @@ import type { DbResult, LocalDbDriver } from '../db/dbDriver';
 import { TA } from '../i18n/ta';
 import type { CreateFoodCategoryInput, FoodCategory, UpdateFoodCategoryInput } from '../models/category';
 import type { CreateFoodItemInput, FoodItem, UpdateFoodItemInput } from '../models/foodItem';
+import { prepareCatalogPhoto } from '../services/catalogPhoto';
 import { cloudRequest } from '../services/cloudApi';
 import { getFoodMealAssignments } from '../services/mealAssignments';
 import { MediaRepository } from './mediaRepository';
@@ -96,22 +97,24 @@ export class CloudCatalogRepository extends CatalogRepository {
   }
 
   private async mutate<T>(operation: string, input: unknown, photo?: File, expectedVersion?: number): Promise<DbResult<T>> {
-    if (photo && !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(photo.type)) {
-      return { ok: false, errorMessage: TA.admin.itemManager.imageUploadFailedError };
-    }
-    if (photo && photo.size > 3_000_000) return { ok: false, errorMessage: TA.admin.itemManager.cloudPhotoSize };
     const form = new FormData();
     form.append('command', JSON.stringify({ operation, input, expectedVersion }));
-    if (photo) form.append('photo', photo);
 
     try {
+      if (photo) {
+        const prepared = await prepareCatalogPhoto(photo);
+        if (!prepared.ok || !prepared.data) return { ok: false, errorMessage: prepared.errorMessage };
+        form.append('photo', prepared.data);
+      }
       const response = await cloudRequest('admin-catalog', { method: 'POST', body: form });
       if (response.status === 401) return { ok: false, errorMessage: TA.admin.loginTitle };
       if (response.status === 409) return { ok: false, errorCode: 'CONFLICT', errorMessage: TA.cloud.adminCatalogConflict };
+      if (response.status === 413) return { ok: false, errorMessage: TA.admin.itemManager.cloudPhotoSize };
+      if (response.status >= 500) return { ok: false, errorMessage: TA.cloud.serviceUnavailable };
       const result: DbResult<T> = await response.json();
-      return result.ok ? result : { ...result, errorMessage: result.errorMessage ?? TA.home.storageUnavailable };
+      return result.ok ? result : { ...result, errorMessage: result.errorMessage ?? TA.cloud.serviceUnavailable };
     } catch {
-      return { ok: false, errorMessage: TA.home.storageUnavailable };
+      return { ok: false, errorMessage: TA.cloud.serviceUnavailable };
     }
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { OrderServiceDetails, OrderServiceStep } from '../components/order/OrderServiceStep';
 import { OrderForm } from '../components/order/OrderForm';
 import { SampleFoodSelector } from '../components/order/SampleFoodSelector';
@@ -31,6 +31,8 @@ interface OrderEditorPageProps {
   selectedFoodIds: EntityId[];
   categories: FoodCategory[];
   items: FoodItem[];
+  catalogNotice?: ReactNode;
+  saveError?: string | null;
   isSampleCatalog: boolean;
   activeDraft?: OrderDraft | null;
   onResumeDraft?: () => void;
@@ -57,6 +59,8 @@ export function OrderEditorPage({
   selectedFoodIds,
   categories,
   items,
+  catalogNotice,
+  saveError,
   isSampleCatalog,
   activeDraft,
   onResumeDraft,
@@ -108,6 +112,16 @@ export function OrderEditorPage({
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     }
   }, [showErrorBanner, step]);
+
+  useEffect(() => {
+    if (step === 'food' && saveError) {
+      formRef.current?.querySelector('[data-order-save-error]')?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [step, saveError, showFoodPreview]);
+
+  const saveNotice = saveError ? (
+    <p className="field-error customer-save-error" role="alert" data-order-save-error>{saveError}</p>
+  ) : null;
 
   const updateStep = (next: OrderEditorStep) => {
     setInternalStep(next);
@@ -212,6 +226,7 @@ export function OrderEditorPage({
       openMealCategories();
       return;
     }
+    if (catalogNotice) return;
     if (!isOrderServiceReady(customer.service)) {
       updateStep('service');
       return;
@@ -301,7 +316,7 @@ export function OrderEditorPage({
         <AlertBanner tone="error">{TA.orderForm.fixErrorsBanner}</AlertBanner>
       ) : null}
 
-      {step === 'food' && archived.length > 0 ? (
+      {step === 'food' && !catalogNotice && archived.length > 0 ? (
         <Card className="section-stack">
           <h3 className="section-heading">{TA.orderForm.archivedFoodsTitle}</h3>
           {archived.map((item) => (
@@ -346,6 +361,13 @@ export function OrderEditorPage({
       ) : step === 'guests' ? (
         <OrderServiceStep step="guests" guestInput={guestInput} guestError={guestError}
           onChange={handleGuestInput} onBack={() => updateStep('service')} />
+      ) : catalogNotice ? (
+        <div className="section-stack customer-stage-panel">
+          <h2 className="section-heading" data-order-stage-heading tabIndex={-1}>{TA.foodSelector.mealPickerTitle}</h2>
+          {saveNotice}
+          {catalogNotice}
+          <Button variant="outline" onClick={() => updateStep('service')}>{TA.orderService.editService}</Button>
+        </div>
       ) : showFoodPreview ? (
         <div className="section-stack customer-stage-panel">
           <Card className="section-stack glass-detail-card customer-review">
@@ -415,6 +437,7 @@ export function OrderEditorPage({
           </Card>
 
           <div className="customer-actionbar customer-review-actions">
+            {saveNotice}
             {foodLimitNotice}
             <Button variant="outline" size="sm" onClick={() => updateFoodPreview(false)}>
               <span>{TA.foodSelector.continueSelectingButton}</span>
@@ -449,6 +472,7 @@ export function OrderEditorPage({
           />
 
           <div className="customer-actionbar">
+            {saveNotice}
             {foodLimitNotice}
             <div className="customer-selection-actions">
               {selectedFoodIds.length > 0 ? (

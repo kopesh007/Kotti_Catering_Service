@@ -241,19 +241,23 @@ export function App({
   const summarySnapshotIds = new Set(activeSummaryOrder?.selectedFoodSnapshots.map(({ foodId }) => foodId));
   const summaryNeedsCatalog = route === 'summary' && activeSummaryOrder !== null &&
     activeSummaryOrder.selectedFoodIds.some((id) => !summarySnapshotIds.has(id));
-  const requiresCloudCatalog = onlineMode && (route === 'home' || route === 'order-editor' || summaryNeedsCatalog);
+  const isChoosingFood = route === 'order-editor' && editorStep === 'food';
+  const requiresCloudCatalog = onlineMode && (route === 'home' || isChoosingFood || summaryNeedsCatalog);
   const [summarySavedBanner, setSummarySavedBanner] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const savingOrder = useRef(false);
   const draftWrite = useRef(Promise.resolve());
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [adminOrders, setAdminOrders] = useState<CateringOrder[]>([]);
+  const [adminOrdersStatus, setAdminOrdersStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const adminSessionVersion = useRef(0);
+  const adminOrderRequest = useRef(0);
   const pendingAdminLogout = useRef<Promise<boolean> | null>(null);
   const clearAdminSession = useCallback(() => {
     adminSessionVersion.current += 1;
     setAdminEmail(null);
     setAdminOrders([]);
+    setAdminOrdersStatus('loading');
   }, []);
   const logoutAdminSession = useCallback(() => {
     pendingAdminLogout.current ??= (async () => {
@@ -313,16 +317,21 @@ export function App({
       return;
     }
     const version = adminSessionVersion.current;
+    const request = ++adminOrderRequest.current;
+    setAdminOrdersStatus((status) => status === 'failed' ? 'loading' : status);
     const result = await listAdminCloudOrders();
     if (adminSessionVersion.current !== version) return;
     if (result.sessionExpired) {
       clearAdminSession();
       setStorageError(TA.cloud.adminSessionExpired);
-    } else if (result.ok && result.data) {
+      return;
+    }
+    if (request !== adminOrderRequest.current) return;
+    if (result.ok && result.data) {
       setAdminOrders(result.data);
-      setStorageError(null);
+      setAdminOrdersStatus('ready');
     } else {
-      setStorageError(TA.home.storageUnavailable);
+      setAdminOrdersStatus('failed');
     }
   }, [onlineMode, refreshOrders, clearAdminSession]);
 
@@ -685,6 +694,7 @@ export function App({
     }
     savingOrder.current = true;
     setIsSavingOrder(true);
+    setStorageError(null);
     try {
       const existing = editingOrderId ? await orderRepository.getOrderById(editingOrderId) : null;
       if (existing && (!existing.ok || !existing.data)) {
@@ -754,13 +764,17 @@ export function App({
 
   const handleDeleteOrder = async (orderId: string): Promise<boolean> => {
     if (onlineMode) {
+      const version = adminSessionVersion.current;
       try {
         const result = await cloudRequest('admin-orders', { method: 'DELETE' }, { id: orderId });
         if (!result.ok) throw new Error('Cloud order delete failed.');
+        if (adminSessionVersion.current !== version) return false;
+        adminOrderRequest.current += 1;
         setAdminOrders((current) => current.filter(({ id }) => id !== orderId));
+        setAdminOrdersStatus('ready');
         return true;
       } catch {
-        setStorageError(TA.home.storageUnavailable);
+        if (adminSessionVersion.current === version) setStorageError(TA.cloud.serviceUnavailable);
         return false;
       }
     }
@@ -809,7 +823,19 @@ export function App({
   const liveFoodIds = new Set(catalog.items.map((item) => item.id));
   const archivedSelections = editingOrder?.selectedFoodSnapshots.filter((item) => !liveFoodIds.has(item.foodId)) ?? [];
   const isAdminRoute = route === 'admin';
-  const isChoosingFood = route === 'order-editor' && editorStep === 'food';
+  const catalogNotice = requiresCloudCatalog && catalogState !== 'ready' ? (
+    <section className="section-stack" aria-busy={catalogState === 'loading'}>
+      {catalogState === 'loading' ? <p role="status">{TA.app.loading}</p> : (
+        <>
+          <AlertBanner tone="error">{TA.cloud.serviceUnavailable}</AlertBanner>
+          <Button onClick={() => {
+            setCatalogState('loading');
+            setCatalogAttempt((attempt) => attempt + 1);
+          }}>{TA.home.retryStorage}</Button>
+        </>
+      )}
+    </section>
+  ) : null;
 
   return (
     <div
@@ -834,6 +860,7 @@ export function App({
             catalogRepository={catalogRepository}
             mediaRepository={mediaRepository}
             orders={onlineMode ? adminOrders : orders}
+            ordersStatus={onlineMode ? adminOrdersStatus : 'ready'}
             onRefreshOrders={refreshAdminOrders}
             onDeleteOrder={handleDeleteOrder}
             isAuthenticated={Boolean(adminEmail)}
@@ -848,21 +875,11 @@ export function App({
             onBackToPortalIndex={returnToWelcome}
             onAuthenticateWithBackend={onAuthenticateAdmin}
           />
-        ) : requiresCloudCatalog && catalogState !== 'ready' ? (
-          <section className="section-stack" aria-busy={catalogState === 'loading'}>
-            {catalogState === 'loading' ? <p role="status">{TA.app.loading}</p> : (
-              <>
-                <AlertBanner tone="error">{TA.cloud.serviceUnavailable}</AlertBanner>
-                <Button onClick={() => {
-                  setCatalogState('loading');
-                  setCatalogAttempt((attempt) => attempt + 1);
-                }}>{TA.home.retryStorage}</Button>
-              </>
-            )}
-          </section>
+        ) : route !== 'order-editor' && catalogNotice ? (
+          catalogNotice
         ) : (
           <>
-            {storageError ? (
+            {storageError && !isChoosingFood ? (
               <p className="field-error" role="alert" style={{ marginBottom: '12px' }}>
                 {storageError}
               </p>
@@ -898,6 +915,8 @@ export function App({
                 selectedFoodIds={draftFoodIds}
                 categories={catalog.categories}
                 items={catalog.items}
+                catalogNotice={catalogNotice}
+                saveError={storageError}
                 isSampleCatalog={catalog.isSampleOnly}
                 activeDraft={activeDraft}
                 onResumeDraft={resumeSavedDraft}
