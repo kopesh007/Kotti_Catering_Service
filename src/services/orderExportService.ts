@@ -12,6 +12,9 @@ import {
 } from './orderService';
 
 const EXPORT_IMAGE_TIMEOUT_MS = 10_000;
+const LETTERHEAD_TIMEOUT_MS = 30_000;
+const EXPORT_PHOTO_CONCURRENCY = 6;
+let orderLetterhead: Promise<string> | undefined;
 
 export function formatOrderListText(
   order: CateringOrder,
@@ -72,7 +75,8 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 export async function resolveImageToDataUrl(
   imageRef?: string,
-  imageAssetId?: string
+  imageAssetId?: string,
+  timeoutMs = EXPORT_IMAGE_TIMEOUT_MS,
 ): Promise<string | undefined> {
   if (typeof window === 'undefined' || typeof FileReader === 'undefined') {
     return imageRef;
@@ -98,7 +102,7 @@ export async function resolveImageToDataUrl(
     if (imageRef && typeof fetch === 'function') {
       const absoluteUrl = new URL(imageRef, window.location.href).href;
       const resp = await fetch(absoluteUrl, {
-        signal: requestTimeout(EXPORT_IMAGE_TIMEOUT_MS),
+        signal: requestTimeout(timeoutMs),
       });
       if (resp.ok) {
         const blob = await resp.blob();
@@ -110,6 +114,42 @@ export async function resolveImageToDataUrl(
   }
 
   return imageRef;
+}
+
+function loadOrderLetterhead(): Promise<string> {
+  orderLetterhead ??= resolveImageToDataUrl(ORDER_SHEET_LETTERHEAD, undefined, LETTERHEAD_TIMEOUT_MS)
+    .then((image) => {
+      if (!image?.startsWith('data:image/')) throw new Error('Could not load the order letterhead');
+      return image;
+    })
+    .catch((error) => {
+      orderLetterhead = undefined;
+      throw error;
+    });
+  return orderLetterhead;
+}
+
+export async function printOrderList(): Promise<void> {
+  const artwork = [...document.querySelectorAll<SVGImageElement>('.reference-order-sheet [data-sheet-letterhead]')];
+  if (!artwork.length) throw new Error('Could not find the order sheet');
+  const letterhead = await loadOrderLetterhead();
+  await Promise.all(artwork.map(async (image) => {
+    const previous = image.getAttribute('href') ?? ORDER_SHEET_LETTERHEAD;
+    if (previous === letterhead) return;
+    const timeout = requestTimeout(EXPORT_IMAGE_TIMEOUT_MS);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        image.addEventListener('load', () => resolve(), { once: true, signal: timeout });
+        image.addEventListener('error', () => reject(new Error('Could not display the letterhead')), { once: true, signal: timeout });
+        timeout.addEventListener('abort', () => reject(timeout.reason), { once: true });
+        image.setAttribute('href', letterhead);
+      });
+    } catch (error) {
+      image.setAttribute('href', previous);
+      throw error;
+    }
+  }));
+  if (artwork.every((image) => image.isConnected)) window.print();
 }
 
 export function buildPrintableOrderHtml(
@@ -164,19 +204,26 @@ async function resolveAllOrderImages(
   items: FoodItem[]
 ): Promise<{ letterhead: string; images: Record<string, string> }> {
   const groups = groupOrderFoodByCategory(order, categories, items);
+  const letterhead = await loadOrderLetterhead();
   const resolvedImages: Record<string, string> = {};
-
-  const [letterhead] = await Promise.all([
-    resolveImageToDataUrl(ORDER_SHEET_LETTERHEAD),
-    ...groups.flatMap((group) => group.items).map(async (item) => {
-      const dataUrl = await resolveImageToDataUrl(item.imageRef, item.imageAssetId);
-      if (dataUrl) {
-        resolvedImages[item.id] = dataUrl;
-      }
-    }),
-  ]);
-
-  if (!letterhead?.startsWith('data:image/')) throw new Error('Could not load the order letterhead');
+  const sources = new Map<string, { imageRef?: string; imageAssetId?: string; ids: string[] }>();
+  for (const { items: dishes } of groups) {
+    for (const { id, imageRef, imageAssetId } of dishes) {
+      const source = imageRef || imageAssetId;
+      if (!source) continue;
+      const entry = sources.get(source);
+      if (entry) entry.ids.push(id);
+      else sources.set(source, { imageRef, imageAssetId, ids: [id] });
+    }
+  }
+  const photos = [...sources.values()];
+  for (let index = 0; index < photos.length; index += EXPORT_PHOTO_CONCURRENCY) {
+    await Promise.all(photos.slice(index, index + EXPORT_PHOTO_CONCURRENCY).map(async ({ imageRef, imageAssetId, ids }) => {
+      const url = await resolveImageToDataUrl(imageRef, imageAssetId);
+      if (!url) return;
+      for (const id of ids) resolvedImages[id] = url;
+    }));
+  }
   return { letterhead, images: resolvedImages };
 }
 

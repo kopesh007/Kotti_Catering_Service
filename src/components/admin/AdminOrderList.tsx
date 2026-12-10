@@ -6,6 +6,7 @@ import type { FoodItem } from '../../models/foodItem';
 import type { CateringOrder } from '../../models/order';
 import {
   downloadOrderListHtml,
+  printOrderList,
   shareOrderTemplate,
 } from '../../services/orderExportService';
 import { formatTamilDate, formatTamilDateTime } from '../../services/orderService';
@@ -48,12 +49,16 @@ export function AdminOrderList({
     );
   });
 
-  const exportFile = async (order: CateringOrder, share: boolean) => {
+  const exportFile = async (order: CateringOrder, action: 'print' | 'download' | 'share') => {
     if (exporting) return;
     setExporting(true);
     setStatusMessage(null);
     try {
-      if (!share) {
+      if (action === 'print') {
+        await printOrderList();
+        return;
+      }
+      if (action === 'download') {
         await downloadOrderListHtml(order, categories, items);
         setStatusMessage({ tone: 'success', text: TA.summary.downloadedToast });
         return;
@@ -63,7 +68,11 @@ export function AdminOrderList({
         setStatusMessage({ tone: 'success', text: result === 'shared' ? TA.summary.sharedToast : TA.summary.copiedToast });
       }
     } catch {
-      setStatusMessage({ tone: 'warning', text: share ? TA.summary.shareFailedToast : TA.summary.downloadFailedToast });
+      setStatusMessage({
+        tone: 'warning',
+        text: action === 'share' ? TA.summary.shareFailedToast
+          : action === 'print' ? TA.summary.printFailedToast : TA.summary.downloadFailedToast,
+      });
     } finally {
       setExporting(false);
     }
@@ -167,7 +176,7 @@ export function AdminOrderList({
                   <Button
                     variant="outline"
                     disabled={exporting}
-                    onClick={() => void exportFile(order, false)}
+                    onClick={() => void exportFile(order, 'download')}
                   >
                     <Icon name="download" size={16} />
                     <span>{TA.summary.downloadHtmlButton}</span>
@@ -176,7 +185,7 @@ export function AdminOrderList({
                   <Button
                     variant="outline"
                     disabled={exporting}
-                    onClick={() => void exportFile(order, true)}
+                    onClick={() => void exportFile(order, 'share')}
                   >
                     <Icon name="share" size={16} />
                     <span>{TA.summary.shareListButton}</span>
@@ -198,11 +207,8 @@ export function AdminOrderList({
                     <div className="btn-row no-print">
                       <Button
                         variant="primary"
-                        onClick={() => {
-                          if (typeof window !== 'undefined' && typeof window.print === 'function') {
-                            window.print();
-                          }
-                        }}
+                        disabled={exporting}
+                        onClick={() => void exportFile(order, 'print')}
                       >
                         <Icon name="printer" size={16} />
                         <span>{TA.summary.printPreviewButton}</span>
@@ -210,7 +216,7 @@ export function AdminOrderList({
                       <Button
                         variant="secondary"
                         disabled={exporting}
-                        onClick={() => void exportFile(order, false)}
+                        onClick={() => void exportFile(order, 'download')}
                       >
                         <Icon name="download" size={16} />
                         <span>{TA.summary.downloadHtmlButton}</span>
@@ -218,7 +224,7 @@ export function AdminOrderList({
                       <Button
                         variant="outline"
                         disabled={exporting}
-                        onClick={() => void exportFile(order, true)}
+                        onClick={() => void exportFile(order, 'share')}
                       >
                         <Icon name="share" size={16} />
                         <span>{TA.summary.shareListButton}</span>

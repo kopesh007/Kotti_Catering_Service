@@ -19,6 +19,7 @@ test('a multi-page order preserves the original letterhead through print and sha
   await page.addInitScript(({ id, ownerToken }) => {
     window.sessionStorage.setItem('kotti_active_summary_v1', id);
     window.sessionStorage.setItem(`cloud-owner:${id}`, ownerToken);
+    window.print = () => { document.documentElement.dataset.printReady = 'true'; };
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
     Object.defineProperty(navigator, 'share', { value: async ({ files }: { files: File[] }) => {
       if (document.documentElement.dataset.cancelShare === 'true') {
@@ -36,14 +37,26 @@ test('a multi-page order preserves the original letterhead through print and sha
     expect(route.request().postDataJSON()).toEqual({ id: order.id, owner });
     return route.fulfill({ json: { ok: true, data: order } });
   });
-  await page.goto('/');
+  let releaseArtwork!: () => void;
+  const waitForArtwork = new Promise<void>((resolve) => { releaseArtwork = resolve; });
+  await page.route('**/images/kotti-order-letterhead.png', async (route) => {
+    await waitForArtwork;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-sheet-dish]')).toHaveCount(43);
   const pageCount = await page.locator('[data-sheet-page]').count();
   expect(pageCount).toBeGreaterThan(1);
+  const printButton = button(page, TA.summary.printPreviewButton);
+  await printButton.click();
+  await expect(printButton).toBeDisabled();
+  expect(await page.locator('html').getAttribute('data-print-ready')).toBeNull();
+  releaseArtwork();
+  await expect(page.locator('html')).toHaveAttribute('data-print-ready', 'true', { timeout: 35_000 });
   if (browserName === 'chromium') {
     const print = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
     expect(print.match(/\/Type\s*\/Page\b/g)).toHaveLength(pageCount);
-    expect(print).toMatch(/\/Subtype\s*\/Image\s*\/Width\s+1086\s*\/Height\s+1448/);
+    expect(/\/Subtype\s*\/Image\s*\/Width\s+1086\s*\/Height\s+1448/.test(print)).toBe(true);
   }
   const [file] = await Promise.all([
     page.waitForEvent('download'),

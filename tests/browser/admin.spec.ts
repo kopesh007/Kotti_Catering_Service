@@ -6,6 +6,9 @@ import type { FoodItem } from '../../src/models/foodItem';
 import { button, catalog, customer, expectFitsViewport, makeOrder } from './fixtures';
 
 test('admin recovers service failures, uploads catalog photos and signs out', async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    window.print = () => { document.documentElement.dataset.printReady = 'true'; };
+  });
   if (browserName === 'webkit') {
     // Playwright's WebKit interception omits the file bytes in native multipart requests.
     // Let the browser serialize the same FormData into bytes before interception.
@@ -116,9 +119,11 @@ test('admin recovers service failures, uploads catalog photos and signs out', as
   await page.getByRole('tabpanel').getByRole('button', { name: TA.home.retryStorage }).click();
   await button(page, TA.admin.ordersManager.viewFullListButton).click();
   await expect(page.locator('[data-sheet-dish]')).toHaveCount(3);
+  await button(page, TA.summary.printPreviewButton).click();
+  await expect(page.locator('html')).toHaveAttribute('data-print-ready', 'true', { timeout: 35_000 });
   if (browserName === 'chromium') {
     const pdf = await page.pdf({ preferCSSPageSize: true });
-    expect(pdf.toString('latin1')).toMatch(/\/Subtype\s*\/Image\s*\/Width\s+1086\s*\/Height\s+1448/);
+    expect(/\/Subtype\s*\/Image\s*\/Width\s+1086\s*\/Height\s+1448/.test(pdf.toString('latin1'))).toBe(true);
   }
   await expectFitsViewport(page);
   await page.getByRole('button', { name: new RegExp(TA.admin.ordersManager.deleteOrderButton) }).click();

@@ -273,6 +273,7 @@ export const TA = {
       'பின்வரும் படிகளில் அச்சிடும் (Print) மற்றும் பகிரும் வசதி இதே வடிவத்தில் சேர்க்கப்படும்.',
     editOrderButton: 'ஆர்டரைத் திருத்து',
     printPreviewButton: 'அச்சிடு (Print)',
+    printFailedToast: 'பட்டியலை அச்சிடத் தயார் செய்ய முடியவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.',
     downloadHtmlButton: 'பட்டியலைப் பதிவிறக்கு',
     downloadTxtButton: 'உரைப் பட்டியல் (.txt)',
     preparingFile: 'பட்டியலைத் தயார் செய்கிறோம்…',

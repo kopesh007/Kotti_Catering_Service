@@ -6,7 +6,7 @@ const deployedUrl = process.env.KOTTI_BROWSER_ORIGIN;
 export default defineConfig({
   testDir: './tests/browser',
   workers: 2,
-  timeout: 45_000,
+  timeout: 60_000,
   expect: { timeout: 10_000 },
   use: {
     baseURL: deployedUrl || localUrl,

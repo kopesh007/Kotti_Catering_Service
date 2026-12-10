@@ -5,6 +5,7 @@ import type { AppRoute } from '../src/components/ui/Navigation';
 import { initializeLocalDatabase } from '../src/db/createDatabase';
 import { MemoryDbDriver } from '../src/db/memoryDbDriver';
 import { TA } from '../src/i18n/ta';
+import * as orderExports from '../src/services/orderExportService';
 import {
   buildPrintableOrderHtml,
   formatOrderListText,
@@ -464,9 +465,10 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(screen.getByRole('button', { name: TA.summary.shareListButton })).toBeTruthy();
     expect(screen.queryByRole('link', { name: TA.summary.whatsappShareButton })).toBeNull();
 
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => { });
+    const printSpy = vi.spyOn(orderExports, 'printOrderList').mockResolvedValue(undefined);
     fireEvent.click(screen.getByRole('button', { name: TA.summary.printPreviewButton }));
-    expect(printSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((screen.getByRole('button', { name: TA.summary.shareListButton }) as HTMLButtonElement).disabled).toBe(false));
     printSpy.mockRestore();
 
     const shareMock = vi.fn().mockResolvedValue(undefined);

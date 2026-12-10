@@ -10,6 +10,7 @@ import type { FoodItem } from '../models/foodItem';
 import type { CateringOrder } from '../models/order';
 import {
   downloadOrderListHtml,
+  printOrderList,
   shareOrderTemplate,
 } from '../services/orderExportService';
 
@@ -61,18 +62,16 @@ export function OrderSummaryPage({
     );
   }
 
-  const handlePrint = () => {
-    if (typeof window !== 'undefined' && typeof window.print === 'function') {
-      window.print();
-    }
-  };
-
-  const exportMenu = async (share: boolean) => {
+  const exportMenu = async (action: 'print' | 'download' | 'share') => {
     if (exporting) return;
     setExporting(true);
     setActionFeedback(null);
     try {
-      if (!share) {
+      if (action === 'print') {
+        await printOrderList();
+        return;
+      }
+      if (action === 'download') {
         await downloadOrderListHtml(order, categories, items);
         setActionFeedback({ tone: 'success', message: TA.summary.downloadedToast });
         return;
@@ -87,7 +86,8 @@ export function OrderSummaryPage({
     } catch {
       setActionFeedback({
         tone: 'warning',
-        message: share ? TA.summary.shareFailedToast : TA.summary.downloadFailedToast,
+        message: action === 'share' ? TA.summary.shareFailedToast
+          : action === 'print' ? TA.summary.printFailedToast : TA.summary.downloadFailedToast,
       });
     } finally {
       setExporting(false);
@@ -124,15 +124,15 @@ export function OrderSummaryPage({
           {exporting ? <p role="status">{TA.summary.preparingFile}</p> : null}
         </div>
         <div className="customer-summary-actions">
-          <Button variant="primary" disabled={exporting} onClick={() => void exportMenu(true)}>
+          <Button variant="primary" disabled={exporting} onClick={() => void exportMenu('share')}>
             <Icon name="share" size={18} />
             <span>{TA.summary.shareListButton}</span>
           </Button>
-          <Button variant="outline" disabled={exporting} onClick={() => void exportMenu(false)}>
+          <Button variant="outline" disabled={exporting} onClick={() => void exportMenu('download')}>
             <Icon name="download" size={18} />
             <span>{TA.summary.downloadHtmlButton}</span>
           </Button>
-          <Button variant="outline" onClick={handlePrint}>
+          <Button variant="outline" disabled={exporting} onClick={() => void exportMenu('print')}>
             <Icon name="printer" size={18} />
             <span>{TA.summary.printPreviewButton}</span>
           </Button>
