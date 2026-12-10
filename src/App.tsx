@@ -11,7 +11,6 @@ import type { DishRole } from './models/foodItem';
 import { cloudRequest, listAdminCloudOrders } from './services/cloudApi';
 import type { CateringOrder, OrderCustomerDetails, OrderDraft, OrderEditorStep } from './models/order';
 import { AdminPortalPage } from './pages/AdminPortalPage';
-import { HomePage } from './pages/HomePage';
 import { OrderEditorPage } from './pages/OrderEditorPage';
 import { OrderSummaryPage } from './pages/OrderSummaryPage';
 import { WelcomePage } from './pages/WelcomePage';
@@ -108,19 +107,22 @@ function readActiveOrderSession(): ActiveOrderSession | null {
     const parsed = JSON.parse(raw) as Partial<ActiveOrderSession>;
     if (!parsed || !parsed.customer) return null;
     const customer = normalizeCustomer(parsed.customer);
+    const editingOrderId = typeof parsed.editingOrderId === 'string' ? parsed.editingOrderId : null;
     const step = parsed.editorStep;
-    const editorStep = step === 'food' && isOrderServiceReady(customer.service) ? step
+    const detailsValid = validateOrderDetails(customer, { allowPastDate: Boolean(editingOrderId) }).isValid;
+    const editorStep = !detailsValid ? 'details'
+      : step === 'food' && isOrderServiceReady(customer.service) ? step
       : step === 'guests' && customer.service?.type === 'contract' ? step
       : step === 'service' || step === 'food' ? 'service' : 'details';
     return {
       route: parsed.route === 'order-editor' ? 'order-editor' : 'welcome',
       draftId: typeof parsed.draftId === 'string' ? parsed.draftId : undefined,
-      editingOrderId: typeof parsed.editingOrderId === 'string' ? parsed.editingOrderId : null,
+      editingOrderId,
       editingOrderUpdatedAt: typeof parsed.editingOrderUpdatedAt === 'string' ? parsed.editingOrderUpdatedAt : undefined,
       editorStep,
-      editorCategoryId: typeof parsed.editorCategoryId === 'string' ? parsed.editorCategoryId : 'all',
-      editorDishRole: typeof parsed.editorDishRole === 'string' ? parsed.editorDishRole : null,
-      editorFoodPreview: Boolean(parsed.editorFoodPreview),
+      editorCategoryId: editorStep === 'food' && typeof parsed.editorCategoryId === 'string' ? parsed.editorCategoryId : 'all',
+      editorDishRole: editorStep === 'food' && typeof parsed.editorDishRole === 'string' ? parsed.editorDishRole : null,
+      editorFoodPreview: editorStep === 'food' && Boolean(parsed.editorFoodPreview),
       customer,
       selectedFoodIds: normalizeSelection(parsed.selectedFoodIds),
     };
@@ -199,7 +201,7 @@ export function App({
 
   const [route, setRoute] = useState<AppRoute>(
     () =>
-      initialRoute ??
+      (initialRoute === 'home' ? 'order-editor' : initialRoute) ??
       (detectInitialRouteFromLocation() === 'admin'
         ? 'admin'
         : initialSummaryId ? 'summary' : initialSession?.route ?? 'welcome')
@@ -242,7 +244,7 @@ export function App({
   const summaryNeedsCatalog = route === 'summary' && activeSummaryOrder !== null &&
     activeSummaryOrder.selectedFoodIds.some((id) => !summarySnapshotIds.has(id));
   const isChoosingFood = route === 'order-editor' && editorStep === 'food';
-  const requiresCloudCatalog = onlineMode && (route === 'home' || isChoosingFood || summaryNeedsCatalog);
+  const requiresCloudCatalog = onlineMode && (isChoosingFood || summaryNeedsCatalog);
   const [summarySavedBanner, setSummarySavedBanner] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const savingOrder = useRef(false);
@@ -595,6 +597,10 @@ export function App({
 
   const handleStepChange = (next: OrderEditorStep) => {
     if (savingOrder.current) return;
+    if (next !== 'details' && !validateOrderDetails(draftCustomer, { allowPastDate: Boolean(editingOrderId) }).isValid) {
+      setEditorStep('details');
+      return;
+    }
     if (next !== editorStep && (
       (next === 'service' && editorStep === 'details') ||
       (next === 'guests' && editorStep === 'service') ||
@@ -629,7 +635,7 @@ export function App({
     setEditorFoodPreview(next);
   };
 
-  const startFreshOrder = (preselectedFoodIds: EntityId[] = []) => {
+  const startFreshOrder = () => {
     setDraftId(createStableId('draft'));
     setEditingOrderId(null);
     setEditingOrderUpdatedAt(undefined);
@@ -638,7 +644,7 @@ export function App({
     setEditorDishRole(null);
     setEditorFoodPreview(false);
     setDraftCustomer(createEmptyCustomerDetails());
-    setDraftFoodIds(preselectedFoodIds);
+    setDraftFoodIds([]);
     navigateToPortal('order-editor');
   };
 
@@ -814,7 +820,6 @@ export function App({
         onChangeTheme={changeTheme}
         onEnterUserPortal={() => startFreshOrder()}
         onEnterAdminPortal={() => navigateToPortal('admin')}
-        onBrowseMenu={() => navigateToPortal('home')}
       />
     );
   }
@@ -885,27 +890,6 @@ export function App({
               </p>
             ) : null}
 
-            {route === 'home' ? (
-              <HomePage
-                categories={catalog.categories}
-                items={catalog.items}
-                isSampleCatalog={catalog.isSampleOnly}
-                onStartNewOrderWithFoods={(foodIds) => {
-                  const hasInProgress =
-                    draftFoodIds.length > 0 || hasOrderDetails(draftCustomer);
-                  if (hasInProgress) {
-                    setEditorCategoryId('all');
-                    setEditorDishRole(null);
-                    setEditorFoodPreview(false);
-                    handleStepChange('details');
-                    navigateToPortal('order-editor');
-                    return;
-                  }
-                  startFreshOrder(foodIds);
-                }}
-              />
-            ) : null}
-
             {route === 'order-editor' ? (
               <OrderEditorPage
                 isEditingExisting={Boolean(editingOrderId)}
@@ -936,7 +920,6 @@ export function App({
                 onSelectDishRole={handleSelectDishRole}
                 showFoodPreview={editorFoodPreview}
                 onChangeFoodPreview={handleChangeFoodPreview}
-                onCancel={() => navigateToPortal('home')}
               />
             ) : null}
 
@@ -948,7 +931,7 @@ export function App({
                 savedBanner={summarySavedBanner}
                 onEditOrder={openOrderForEdit}
                 onStartNewOrder={() => startFreshOrder()}
-                onBrowseMenu={() => navigateToPortal('home')}
+                onBrowseMenu={startFreshOrder}
               />
             ) : null}
           </>
@@ -964,34 +947,9 @@ export function App({
             onEditDetails: () => handleStepChange('details'),
           } : undefined}
           onNavigate={(nextRoute) => {
-            if (nextRoute === 'order-editor') {
-              if (route === 'order-editor') {
-                handleStepChange('details');
-                return;
-              }
-              const hasInProgress =
-                route === 'home' &&
-                (draftFoodIds.length > 0 || hasOrderDetails(draftCustomer));
-              if (hasInProgress) {
-                handleStepChange('details');
-                navigateToPortal('order-editor');
-                return;
-              }
-              startFreshOrder();
-              return;
-            }
-            if (
-              nextRoute === 'home' &&
-              route === 'order-editor' &&
-              validateOrderDetails(draftCustomer, {
-                allowPastDate: Boolean(editingOrderId),
-              }).isValid
-            ) {
-              if (editorStep === 'details') handleStepChange('service');
-              return;
-            }
-            setSummarySavedBanner(false);
-            navigateToPortal(nextRoute);
+            if (savingOrder.current) return;
+            if (route !== 'order-editor') startFreshOrder();
+            else if (nextRoute === 'order-editor') handleStepChange('details');
           }}
         />
       ) : null}

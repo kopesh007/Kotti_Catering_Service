@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { catalogGroupDisplay, getDishGroups, showsDishGroups } from '../../services/dishGroups';
 import { TA } from '../../i18n/ta';
-import { getMealEnglishName } from '../../models/category';
+import { getMealEnglishName, type FoodCategory } from '../../models/category';
 import { CategoryLabel } from './CategoryLabel';
 import type { DishRole, FoodItem } from '../../models/foodItem';
 import type { FoodListProps } from '../stage2/contracts';
@@ -17,6 +17,19 @@ interface SampleFoodSelectorProps extends FoodListProps {
   onSelectDishRole?: (role: DishRole | null) => void;
 }
 
+const mealPickerOrder = [
+  ['மாலை சிற்றுண்டி', 'evening snack', 'evening snacks'],
+  ['இரவு உணவு', 'night dinner'],
+  ['காலை உணவு', 'morning breakfast'],
+  ['மதிய உணவு', 'afternoon lunch'],
+];
+
+function mealPickerRank(category: FoodCategory) {
+  const tamil = category.nameTa.trim();
+  const english = getMealEnglishName(category)?.toLowerCase() ?? '';
+  const rank = mealPickerOrder.findIndex((names) => names.includes(tamil) || names.includes(english));
+  return rank === -1 ? mealPickerOrder.length : rank;
+}
 
 export function SampleFoodSelector({
   categories,
@@ -104,6 +117,9 @@ export function SampleFoodSelector({
 
   // ==================== LEVEL 1: Outer Meal Category Picker ====================
   if (!activeCategory) {
+    const pickerCategories = focusedView
+      ? [...categories].sort((a, b) => mealPickerRank(a) - mealPickerRank(b))
+      : categories;
     return (
       <Card className="section-stack glass-detail-card customer-selector">
         <div className="page-title-row">
@@ -135,7 +151,7 @@ export function SampleFoodSelector({
 
         {categories.length === 0 ? <EmptyState icon="utensils" title={TA.home.noMealsTitle} description={TA.home.noMealsBody} /> : null}
         <div className="meal-picker-grid">
-          {categories.map((cat) => {
+          {pickerCategories.map((cat) => {
             const mealItems = items.filter((item) => item.categoryId === cat.id);
             const selectedCount = mealItems.filter((item) => selectedSet.has(item.id)).length;
             const thumbItem = mealItems[0];

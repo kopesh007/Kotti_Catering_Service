@@ -76,6 +76,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     const adminBtn = screen.getByRole('button', { name: new RegExp(TA.welcome.adminPortalCta) });
     expect(userBtn).toBeTruthy();
     expect(adminBtn).toBeTruthy();
+    expect(screen.queryByRole('button', { name: TA.summary.goHomeButton })).toBeNull();
     expect(document.querySelector('.welcome-dish-strip')).toBeNull();
 
     fireEvent.click(userBtn);
@@ -91,6 +92,23 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(nav.textContent).toContain(TA.nav.newOrder);
     expect(nav.textContent).toContain(TA.nav.home);
     expect(nav.textContent).not.toContain(TA.nav.summary);
+  });
+
+  it('restores a food-stage draft with missing details to the details form', async () => {
+    const db = new MemoryDbDriver();
+    const catalogRepository = new CatalogRepository(db);
+    const getCatalog = vi.spyOn(catalogRepository, 'getCatalog');
+    window.sessionStorage.setItem('kotti_active_order_session_v1', JSON.stringify({
+      route: 'order-editor', editorStep: 'food', editorCategoryId: 'cat_sample_breakfast',
+      editorDishRole: 'main', editorFoodPreview: true,
+      customer: { customerName: 'Sample Customer', service: { type: 'labour' } },
+    }));
+    render(<App onlineMode skipDbSeed catalogRepository={catalogRepository}
+      orderRepository={new OrderRepository(db)} draftRepository={new DraftRepository(db)} />);
+    expect(await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: TA.orderForm.customerNameLabel }) as HTMLInputElement).value).toBe('Sample Customer');
+    expect(screen.queryByText(TA.foodSelector.mealPickerTitle)).toBeNull();
+    expect(getCatalog).not.toHaveBeenCalled();
   });
 
   it('keeps the selected customer theme through navigation and reopening the app', async () => {
@@ -683,16 +701,12 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       expect(screen.getByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: TA.nav.home })[0]);
-    await waitFor(() => {
-      expect(screen.getAllByText('இரவு விருந்து').length).toBeGreaterThanOrEqual(1);
-    });
-    // HomePage shows only categories — no raw food items or special food list before selecting a category
-    expect(screen.queryByText(TA.home.popularDishesTitle)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: TA.nav.home }));
+    expect(screen.getByText(TA.orderForm.fixErrorsBanner)).toBeTruthy();
+    expect(screen.queryByText(TA.foodSelector.mealPickerTitle)).toBeNull();
+    expect(screen.queryByText('இரவு விருந்து')).toBeNull();
     expect(screen.queryByText('மசாலா சுண்டல்')).toBeNull();
 
-    // Fill customer details first (required before selecting food categories), then verify newly added item
-    fireEvent.click(screen.getAllByRole('button', { name: TA.nav.newOrder })[0]);
     // Date quick-select chips and ready-made note chips are removed
     expect(screen.queryByRole('button', { name: TA.orderForm.quickDateToday })).toBeNull();
     expect(screen.queryByRole('button', { name: TA.orderForm.quickDateTomorrow })).toBeNull();

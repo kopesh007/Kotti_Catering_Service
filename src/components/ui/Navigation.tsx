@@ -82,13 +82,15 @@ export function UserBottomNav({
       <div className="bottom-nav">
         {USER_NAV_ITEMS.map((item) => {
           const isCurrent = effectiveRoute === item.route;
+          const submitsDetails = item.route === 'home' && activeRoute === 'order-editor' && activeEditorStep === 'details';
           return (
             <button
               key={item.route}
-              type="button"
+              type={submitsDetails ? 'submit' : 'button'}
+              form={submitsDetails ? 'customer-order-form' : undefined}
               className="bottom-nav-btn"
               aria-current={isCurrent ? 'page' : undefined}
-              onClick={() => onNavigate(item.route)}
+              onClick={submitsDetails ? undefined : () => onNavigate(item.route)}
             >
               <Icon name={item.icon} size={20} />
               <span className="bottom-nav-label">{item.label}</span>

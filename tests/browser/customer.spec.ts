@@ -50,14 +50,16 @@ for (const service of ['contract', 'labour'] as const) {
     });
 
     await page.goto('/');
+    await expect(button(page, TA.summary.goHomeButton)).toHaveCount(0);
     await expectFitsViewport(page);
     await button(page, TA.welcome.darkTheme).click();
     await expect(button(page, TA.welcome.darkTheme)).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: /^User/ }).click();
     await expect(page.getByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeVisible();
     await expectFitsViewport(page);
-    await button(page, TA.orderService.toService).click();
+    await page.getByRole('navigation', { name: TA.nav.primaryNavAria }).getByRole('button', { name: TA.nav.home }).click();
     await expect(page.locator('#order-customer-name')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('.meal-picker-grid')).toHaveCount(0);
     await fillOrderDetails(page);
 
     expect(catalogRequests).toBe(0);
@@ -75,6 +77,9 @@ for (const service of ['contract', 'labour'] as const) {
     await expect(page.getByText(TA.cloud.serviceUnavailable, { exact: true })).toBeInViewport();
     await expect(button(page, TA.orderService.editService)).toBeVisible();
     await button(page, TA.home.retryStorage).click();
+    await expect(page.locator('.meal-picker-grid .customer-category-english')).toHaveText([
+      '(Evening Snacks)', '(Night Dinner)', '(Morning Breakfast)', '(Afternoon Lunch)',
+    ]);
     await page.getByRole('button', { name: /காலை உணவு.*Morning Breakfast/ }).click();
     await page.getByRole('button', { name: /முக்கிய உணவு/ }).click();
 
@@ -124,6 +129,9 @@ for (const service of ['contract', 'labour'] as const) {
       await page.reload();
       await expect(page.locator('[data-sheet-dish]')).toHaveCount(3);
     }
+    await button(page, TA.summary.goHomeButton).click();
+    await expect(page.locator('#order-customer-name')).toHaveValue('');
+    await expect(page.locator('.meal-picker-grid')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 }

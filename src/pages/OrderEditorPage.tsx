@@ -48,7 +48,6 @@ interface OrderEditorPageProps {
   onSelectDishRole?: (role: DishRole | null) => void;
   showFoodPreview?: boolean;
   onChangeFoodPreview?: (show: boolean) => void;
-  onCancel: () => void;
 }
 
 export function OrderEditorPage({
@@ -256,7 +255,7 @@ export function OrderEditorPage({
     Boolean(onDiscardDraft);
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="order-editor-stage customer-editor section-stack" aria-busy={isSaving} noValidate>
+    <form id="customer-order-form" ref={formRef} onSubmit={handleSubmit} className="order-editor-stage customer-editor section-stack" aria-busy={isSaving} noValidate>
       {step === 'details' ? (
         <div className="customer-masthead customer-order-head">
           <div>

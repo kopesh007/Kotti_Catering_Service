@@ -7,7 +7,6 @@ interface WelcomePageProps {
   onChangeTheme: (theme: 'light' | 'dark') => void;
   onEnterUserPortal: () => void;
   onEnterAdminPortal?: () => void;
-  onBrowseMenu: () => void;
 }
 
 export function WelcomePage({
@@ -15,7 +14,6 @@ export function WelcomePage({
   onChangeTheme,
   onEnterUserPortal,
   onEnterAdminPortal,
-  onBrowseMenu,
 }: WelcomePageProps) {
   const [openingOrder, setOpeningOrder] = useState(false);
   const orderTimer = useRef<number | null>(null);
@@ -142,10 +140,6 @@ export function WelcomePage({
               <span className="welcome-user-btn-right" aria-hidden="true">
                 <span className="glass-pill-arrow">→</span>
               </span>
-            </button>
-            <button type="button" className="welcome-menu-glass-btn welcome-stagger-3" onClick={onBrowseMenu}>
-              <Icon name="utensils" size={17} />
-              <span>{TA.summary.goHomeButton}</span>
             </button>
           </div>
         </main>
