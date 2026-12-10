@@ -260,7 +260,7 @@ export async function shareOrderTemplate(
   order: CateringOrder,
   categories: FoodCategory[],
   items: FoodItem[]
-): Promise<'shared' | 'downloaded' | 'failed'> {
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const { images, letterhead } = await resolveAllOrderImages(order, categories, items);
   const title = `${TA.brand.name} — ${order.orderNumber}`;
 
@@ -287,7 +287,7 @@ export async function shareOrderTemplate(
         return 'shared';
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
-          return 'failed';
+          return 'cancelled';
         }
       }
     }

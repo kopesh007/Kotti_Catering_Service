@@ -32,7 +32,7 @@ export function AdminOrderList({
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<CateringOrder | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
 
   const labels = TA.admin.ordersManager;
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -55,14 +55,15 @@ export function AdminOrderList({
     try {
       if (!share) {
         await downloadOrderListHtml(order, categories, items);
-        setStatusMessage(TA.summary.downloadedToast);
+        setStatusMessage({ tone: 'success', text: TA.summary.downloadedToast });
         return;
       }
       const result = await shareOrderTemplate(order, categories, items);
-      setStatusMessage(result === 'shared' ? TA.summary.sharedToast
-        : result === 'downloaded' ? TA.summary.copiedToast : TA.summary.shareFailedToast);
+      if (result !== 'cancelled') {
+        setStatusMessage({ tone: 'success', text: result === 'shared' ? TA.summary.sharedToast : TA.summary.copiedToast });
+      }
     } catch {
-      setStatusMessage(share ? TA.summary.shareFailedToast : TA.summary.downloadFailedToast);
+      setStatusMessage({ tone: 'warning', text: share ? TA.summary.shareFailedToast : TA.summary.downloadFailedToast });
     } finally {
       setExporting(false);
     }
@@ -73,7 +74,7 @@ export function AdminOrderList({
     setDeleting(true);
     try {
       if (await onDeleteOrder(pendingDelete.id)) {
-        setStatusMessage(labels.deletedToast);
+        setStatusMessage({ tone: 'success', text: labels.deletedToast });
         setPendingDelete(null);
       }
     } finally {
@@ -88,7 +89,7 @@ export function AdminOrderList({
         <StatusBadge tone="info">{orders.length}</StatusBadge>
       </div>
 
-      {statusMessage ? <AlertBanner tone="success">{statusMessage}</AlertBanner> : null}
+      {statusMessage ? <AlertBanner tone={statusMessage.tone}>{statusMessage.text}</AlertBanner> : null}
 
       <div className="search-box">
         <span className="search-box-icon" aria-hidden="true">

@@ -78,11 +78,12 @@ export function OrderSummaryPage({
         return;
       }
       const result = await shareOrderTemplate(order, categories, items);
-      setActionFeedback(result === 'shared'
-        ? { tone: 'success', message: TA.summary.sharedToast }
-        : result === 'downloaded'
-          ? { tone: 'success', message: TA.summary.copiedToast }
-          : { tone: 'warning', message: TA.summary.shareFailedToast });
+      if (result !== 'cancelled') {
+        setActionFeedback({
+          tone: 'success',
+          message: result === 'shared' ? TA.summary.sharedToast : TA.summary.copiedToast,
+        });
+      }
     } catch {
       setActionFeedback({
         tone: 'warning',

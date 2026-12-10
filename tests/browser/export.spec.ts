@@ -21,6 +21,10 @@ test('a multi-page order preserves the original letterhead through print and sha
     window.sessionStorage.setItem(`cloud-owner:${id}`, ownerToken);
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
     Object.defineProperty(navigator, 'share', { value: async ({ files }: { files: File[] }) => {
+      if (document.documentElement.dataset.cancelShare === 'true') {
+        document.documentElement.dataset.shareCancelled = 'true';
+        throw new DOMException('Share cancelled by the user', 'AbortError');
+      }
       const [file] = files;
       const signature = new Uint8Array(await file.slice(0, 24).arrayBuffer());
       document.documentElement.dataset.sharedFile = file.type;
@@ -50,6 +54,12 @@ test('a multi-page order preserves the original letterhead through print and sha
   const letterheads = [...html.matchAll(/data-sheet-letterhead="" href="data:image\/png;base64,([^"]+)"/g)];
   expect(letterheads).toHaveLength(pageCount);
   expect(letterheads.every(([, embedded]) => embedded === artwork)).toBeTruthy();
+  await page.evaluate(() => { document.documentElement.dataset.cancelShare = 'true'; });
+  await button(page, TA.summary.shareListButton).click();
+  await expect(page.locator('html')).toHaveAttribute('data-share-cancelled', 'true');
+  await expect(button(page, TA.summary.shareListButton)).toBeEnabled();
+  await expect(page.getByText(TA.summary.shareFailedToast)).toHaveCount(0);
+  await page.evaluate(() => { delete document.documentElement.dataset.cancelShare; });
   await button(page, TA.summary.shareListButton).click();
   await expect(page.locator('html')).toHaveAttribute('data-shared-file', 'image/png');
   await expect(page.locator('html')).toHaveAttribute('data-shared-height', String(1448 * pageCount));
