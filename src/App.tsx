@@ -366,12 +366,25 @@ export function App({
   // Restore draft and order state independently of the published catalog.
   useEffect(() => {
     let active = true;
-    async function hydrateFromDb() {
+    async function hydrate() {
+      if (onlineMode) {
+        if (initialSummaryId) {
+          const result = await orderRepository.getOrderById(initialSummaryId);
+          if (!active) return;
+          if (!result.ok) throw new Error(TA.cloud.serviceUnavailable);
+          const saved = result.data ?? null;
+          setActiveSummaryOrder(saved);
+          if (saved) setOrders([saved]);
+          else rememberSummary(null);
+        }
+        if (active) setStartupState('ready');
+        return;
+      }
       if (!skipDbSeed) {
         await ensureDatabaseReady();
       }
       const [loadedCatalog, ordersRes, draftRes] = await Promise.all([
-        onlineMode ? Promise.resolve(null) : catalogRepository.getCatalog({ includeInactive: false }),
+        catalogRepository.getCatalog({ includeInactive: false }),
         orderRepository.listOrders(),
         draftRepository.loadDraft(),
       ]);
@@ -382,11 +395,7 @@ export function App({
       if (ordersRes.ok && ordersRes.data) {
         setOrders(ordersRes.data);
         if (initialSummaryId) {
-          const remote = onlineMode ? await orderRepository.getOrderById(initialSummaryId) : null;
-          if (!active) return;
-          if (remote && !remote.ok) throw new Error(TA.cloud.networkRequired);
-          const previousSummary = remote ? remote.data ?? null
-            : ordersRes.data.find((order) => order.id === initialSummaryId) ?? null;
+          const previousSummary = ordersRes.data.find((order) => order.id === initialSummaryId) ?? null;
           setActiveSummaryOrder(previousSummary);
           if (!previousSummary) rememberSummary(null);
         }
@@ -400,7 +409,7 @@ export function App({
       }
       setStartupState('ready');
     }
-    void hydrateFromDb().catch(() => {
+    void hydrate().catch(() => {
       if (active) setStartupState('failed');
     });
     return () => {
@@ -718,7 +727,7 @@ export function App({
         if (result.errorCode === 'DRAFT_FINALIZED') {
           setActiveDraft((current) => current?.draftId === draftId ? null : current);
         }
-        setStorageError(result.errorMessage ?? TA.home.storageUnavailable);
+        setStorageError(result.errorMessage ?? (onlineMode ? TA.cloud.serviceUnavailable : TA.home.storageUnavailable));
         return;
       }
 
@@ -736,7 +745,7 @@ export function App({
       setSummarySavedBanner(true);
       navigateToPortal('summary', true);
     } catch {
-      setStorageError(TA.home.storageUnavailable);
+      setStorageError(onlineMode ? TA.cloud.serviceUnavailable : TA.home.storageUnavailable);
     } finally {
       savingOrder.current = false;
       setIsSavingOrder(false);
@@ -749,7 +758,6 @@ export function App({
         const result = await cloudRequest('admin-orders', { method: 'DELETE' }, { id: orderId });
         if (!result.ok) throw new Error('Cloud order delete failed.');
         setAdminOrders((current) => current.filter(({ id }) => id !== orderId));
-        await orderRepository.deleteOrder(orderId);
         return true;
       } catch {
         setStorageError(TA.home.storageUnavailable);
@@ -774,7 +782,7 @@ export function App({
       <main className="app-main section-stack" aria-busy={startupState === 'loading'}>
         {startupState === 'loading' ? <p role="status">{TA.app.loading}</p> : (
           <>
-            <AlertBanner tone="error">{TA.home.storageUnavailable}</AlertBanner>
+            <AlertBanner tone="error">{onlineMode ? TA.cloud.serviceUnavailable : TA.home.storageUnavailable}</AlertBanner>
             <Button onClick={() => {
               setStartupState('loading');
               setStartupAttempt((attempt) => attempt + 1);

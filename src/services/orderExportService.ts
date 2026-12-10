@@ -1,3 +1,4 @@
+import { requestTimeout } from './requestTimeout';
 import { buildReferenceOrderSheet, escapeMarkup, ORDER_SHEET_LOGO, ORDER_SHEET_LOGO_KEY } from './referenceOrderSheet';
 import { TA } from '../i18n/ta';
 import type { FoodCategory } from '../models/category';
@@ -78,7 +79,7 @@ export async function resolveImageToDataUrl(
   }
 
   try {
-    if (imageAssetId) {
+    if (!imageRef && imageAssetId) {
       const assetRes = await defaultMediaRepository.getAssetById(imageAssetId);
       if (assetRes.ok && assetRes.data) {
         if (assetRes.data.blob) {
@@ -97,7 +98,7 @@ export async function resolveImageToDataUrl(
     if (imageRef && typeof fetch === 'function') {
       const absoluteUrl = new URL(imageRef, window.location.href).href;
       const resp = await fetch(absoluteUrl, {
-        signal: AbortSignal.timeout(EXPORT_IMAGE_TIMEOUT_MS),
+        signal: requestTimeout(EXPORT_IMAGE_TIMEOUT_MS),
       });
       if (resp.ok) {
         const blob = await resp.blob();

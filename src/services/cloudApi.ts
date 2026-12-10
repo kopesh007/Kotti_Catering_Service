@@ -1,3 +1,4 @@
+import { requestTimeout } from './requestTimeout';
 import { TA } from '../i18n/ta';
 import type { DbResult } from '../db/dbDriver';
 import type { CateringOrder } from '../models/order';
@@ -7,7 +8,7 @@ export function cloudRequest(action: string, init?: RequestInit, params?: Record
   return fetch(`/api/kotti?${query}`, {
     ...init,
     credentials: 'same-origin',
-    signal: init?.signal ?? AbortSignal.timeout(20_000),
+    signal: init?.signal ?? requestTimeout(20_000),
   });
 }
 

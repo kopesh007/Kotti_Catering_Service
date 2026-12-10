@@ -13,6 +13,8 @@ import { AdminAuthService } from '../src/services/adminAuthService';
 import { AdminCredentialRepository } from '../src/storage/adminCredentialRepository';
 import { createOrUpdateOrder } from '../src/services/orderService';
 import { getTodayOrderDateString } from '../src/services/orderValidation';
+import { CloudCatalogRepository } from '../src/storage/cloudCatalogRepository';
+import { CloudOrderService } from '../src/storage/cloudOrderService';
 import { CatalogRepository } from '../src/storage/catalogRepository';
 import { DraftRepository } from '../src/storage/draftRepository';
 import { MediaRepository } from '../src/storage/mediaRepository';
@@ -133,6 +135,72 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(screen.queryByText(TA.cloud.networkTitle)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: TA.home.retryStorage }));
     expect(await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew })).toBeTruthy();
+  });
+
+  it('creates and edits a cloud order when browser storage is unavailable', async () => {
+    const db = new MemoryDbDriver();
+    const catalog = new CatalogRepository(db).getSyncSampleCatalog();
+    const cloudCatalog = new CloudCatalogRepository(db);
+    const orderRepository = new OrderRepository(db, new CloudOrderService(db, { rememberInSession: true }));
+    const drafts = new DraftRepository(db);
+    const blockedStorage = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
+    const local = vi.spyOn(window, 'localStorage', 'get').mockImplementation(blockedStorage);
+    const session = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(blockedStorage);
+    const indexed = vi.fn(blockedStorage);
+    vi.stubGlobal('indexedDB', { open: indexed });
+    let saved: ReturnType<typeof createOrUpdateOrder> | undefined;
+    let owner: string | undefined;
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const action = new URL(String(input), window.location.href).searchParams.get('action');
+      if (action === 'catalog') return Response.json(catalog);
+      const payload = JSON.parse(String(init?.body));
+      if (action === 'order-detail') {
+        expect(payload.owner).toBe(owner);
+        return Response.json({ ok: true, data: saved });
+      }
+      if (action !== 'order') throw new Error('Unexpected request');
+      if (owner) expect(payload.owner).toBe(owner);
+      owner = payload.owner;
+      saved = { ...payload.order, selectedFoodSnapshots: [], status: 'saved', usesSampleCatalog: true, schemaVersion: 1 };
+      return Response.json({ ok: true, data: saved });
+    });
+    try {
+      render(<App onlineMode catalogRepository={cloudCatalog} orderRepository={orderRepository}
+        draftRepository={drafts} mediaRepository={new MediaRepository(db)} />);
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.welcome.userPortalCta) }));
+      await screen.findByRole('heading', { name: TA.orderForm.pageTitleNew });
+      for (const [id, value] of [
+        ['order-customer-name', 'Sample Customer'],
+        ['order-phone', '9876543210'],
+        ['order-ceremony', 'Sample Event'],
+        ['order-event-date', getTodayOrderDateString()],
+        ['order-location', 'Sample Venue'],
+      ]) {
+        fireEvent.change(document.getElementById(id)!, { target: { value } });
+      }
+      fireEvent.click(screen.getByRole('button', { name: TA.orderService.toService }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.labour) }));
+      fireEvent.click(document.querySelector('.meal-category-card')!);
+      fireEvent.click(document.querySelector('.meal-category-card')!);
+      for (const card of screen.getAllByRole('checkbox').slice(0, 3)) fireEvent.click(card);
+      fireEvent.click(screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }));
+      await screen.findByRole('heading', { name: TA.summary.pageTitle });
+      fireEvent.click(screen.getByRole('button', { name: TA.summary.editOrderButton }));
+      await screen.findByRole('heading', { name: TA.orderForm.pageTitleEdit });
+      fireEvent.change(document.getElementById('order-notes')!, { target: { value: 'Edited from this tab' } });
+      fireEvent.click(screen.getByRole('button', { name: TA.orderService.toService }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.orderService.labour) }));
+      fireEvent.click(screen.getByRole('button', { name: TA.orderForm.saveAndViewSummary }));
+      await screen.findByRole('heading', { name: TA.summary.pageTitle });
+      expect(saved?.customer.additionalNotes).toBe('Edited from this tab');
+      expect(indexed).not.toHaveBeenCalled();
+      expect(screen.queryByText(TA.home.storageUnavailable)).toBeNull();
+    } finally {
+      request.mockRestore();
+      vi.unstubAllGlobals();
+      session.mockRestore();
+      local.mockRestore();
+    }
   });
 
   it.each([
