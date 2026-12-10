@@ -1,5 +1,5 @@
 import { requestTimeout } from './requestTimeout';
-import { buildReferenceOrderSheet, escapeMarkup, ORDER_SHEET_LOGO, ORDER_SHEET_LOGO_KEY } from './referenceOrderSheet';
+import { buildReferenceOrderSheet, escapeMarkup, ORDER_SHEET_LETTERHEAD } from './referenceOrderSheet';
 import { TA } from '../i18n/ta';
 import type { FoodCategory } from '../models/category';
 import type { FoodItem } from '../models/foodItem';
@@ -116,9 +116,10 @@ export function buildPrintableOrderHtml(
   order: CateringOrder,
   categories: FoodCategory[],
   items: FoodItem[],
-  resolvedImages: Record<string, string> = {}
+  resolvedImages: Record<string, string> = {},
+  letterhead?: string,
 ): string {
-  const sheet = buildReferenceOrderSheet(order, groupOrderFoodByCategory(order, categories, items), resolvedImages);
+  const sheet = buildReferenceOrderSheet(order, groupOrderFoodByCategory(order, categories, items), resolvedImages, letterhead);
   return `<!doctype html>
 <html lang="ta">
 <head>
@@ -128,12 +129,15 @@ export function buildPrintableOrderHtml(
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; padding: 16px; background: #edf3f8; }
-    main { max-width: 960px; margin: auto; box-shadow: 0 10px 24px #17355020; }
-    svg { display: block; width: 100%; height: auto; }
-    @page { size: A4 portrait; margin: 9mm; }
+    main { max-width: 895px; margin: auto; }
+    main > svg { display: block; width: 100%; height: auto; box-shadow: 0 10px 24px #17355020; }
+    main > svg + svg { margin-top: 16px; }
+    @page { size: A4 portrait; margin: 20mm 9mm; }
     @media print {
       body { padding: 0; background: white; print-color-adjust: exact; }
-      main { width: min(100%, calc(277mm * ${sheet.width / sheet.height})); box-shadow: none; break-inside: avoid; }
+      main { max-width: 192mm; }
+      main > svg { box-shadow: none; break-inside: avoid; }
+      main > svg + svg { margin-top: 0; break-before: page; }
     }
   </style>
 </head>
@@ -158,24 +162,22 @@ async function resolveAllOrderImages(
   order: CateringOrder,
   categories: FoodCategory[],
   items: FoodItem[]
-): Promise<Record<string, string>> {
+): Promise<{ letterhead: string; images: Record<string, string> }> {
   const groups = groupOrderFoodByCategory(order, categories, items);
   const resolvedImages: Record<string, string> = {};
 
-  const logoDataUrl = await resolveImageToDataUrl(ORDER_SHEET_LOGO);
-  if (logoDataUrl) resolvedImages[ORDER_SHEET_LOGO_KEY] = logoDataUrl;
-
-  const allGroupedItems = groups.flatMap((g) => g.items);
-  await Promise.all(
-    allGroupedItems.map(async (item) => {
+  const [letterhead] = await Promise.all([
+    resolveImageToDataUrl(ORDER_SHEET_LETTERHEAD),
+    ...groups.flatMap((group) => group.items).map(async (item) => {
       const dataUrl = await resolveImageToDataUrl(item.imageRef, item.imageAssetId);
       if (dataUrl) {
         resolvedImages[item.id] = dataUrl;
       }
-    })
-  );
+    }),
+  ]);
 
-  return resolvedImages;
+  if (!letterhead?.startsWith('data:image/')) throw new Error('Could not load the order letterhead');
+  return { letterhead, images: resolvedImages };
 }
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
@@ -193,26 +195,42 @@ export async function renderOrderTemplatePngBlob(
   order: CateringOrder,
   categories: FoodCategory[],
   items: FoodItem[],
-  resolvedImages: Record<string, string>
+  resolvedImages: Record<string, string>,
+  letterhead: string,
 ): Promise<Blob | null> {
-  if (typeof document === 'undefined' || !resolvedImages[ORDER_SHEET_LOGO_KEY]?.startsWith('data:image/')) return null;
-  const sheet = buildReferenceOrderSheet(order, groupOrderFoodByCategory(order, categories, items), resolvedImages);
+  if (typeof document === 'undefined' || !letterhead.startsWith('data:image/')) return null;
+  const embeddedImages = Object.fromEntries(Object.entries(resolvedImages)
+    .filter(([, source]) => source.startsWith('data:image/')));
+  const groups = groupOrderFoodByCategory(order, categories, items).map((group) => ({
+    ...group,
+    items: group.items.map((item) => ({ ...item, imageRef: undefined })),
+  }));
+  const sheet = buildReferenceOrderSheet(order, groups, embeddedImages, letterhead);
+  // Use the printable HTML fallback if a tall order would need a very large
+  // canvas or yield a PNG too narrow to keep the menu legible.
+  const scale = Math.min(1, 8192 / (sheet.height * sheet.pages.length));
+  if (scale < 0.75) return null;
+  const pageHeight = Math.floor(sheet.height * scale);
   const canvas = document.createElement('canvas');
-  canvas.width = sheet.width;
-  canvas.height = sheet.height;
+  canvas.width = Math.floor(sheet.width * scale);
+  canvas.height = pageHeight * sheet.pages.length;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const source = URL.createObjectURL(new Blob([sheet.markup], { type: 'image/svg+xml;charset=utf-8' }));
   try {
-    const image = await loadHtmlImage(source);
-    if (!image) return null;
-    ctx.drawImage(image, 0, 0);
+    for (const [index, page] of sheet.pages.entries()) {
+      const source = URL.createObjectURL(new Blob([page], { type: 'image/svg+xml;charset=utf-8' }));
+      try {
+        const image = await loadHtmlImage(source);
+        if (!image) return null;
+        ctx.drawImage(image, 0, index * pageHeight, canvas.width, pageHeight);
+      } finally {
+        URL.revokeObjectURL(source);
+      }
+    }
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   } catch {
     return null;
-  } finally {
-    URL.revokeObjectURL(source);
   }
 }
 
@@ -233,8 +251,8 @@ export async function downloadOrderListHtml(
   categories: FoodCategory[],
   items: FoodItem[]
 ): Promise<void> {
-  const resolvedImages = await resolveAllOrderImages(order, categories, items);
-  const html = buildPrintableOrderHtml(order, categories, items, resolvedImages);
+  const { images, letterhead } = await resolveAllOrderImages(order, categories, items);
+  const html = buildPrintableOrderHtml(order, categories, items, images, letterhead);
   triggerFileDownload(`${order.orderNumber}-food-list.html`, html, 'text/html;charset=utf-8');
 }
 
@@ -243,16 +261,16 @@ export async function shareOrderTemplate(
   categories: FoodCategory[],
   items: FoodItem[]
 ): Promise<'shared' | 'downloaded' | 'failed'> {
-  const resolvedImages = await resolveAllOrderImages(order, categories, items);
+  const { images, letterhead } = await resolveAllOrderImages(order, categories, items);
   const title = `${TA.brand.name} — ${order.orderNumber}`;
 
-  const pngBlob = await renderOrderTemplatePngBlob(order, categories, items, resolvedImages);
+  const pngBlob = await renderOrderTemplatePngBlob(order, categories, items, images, letterhead);
   const fileName = pngBlob
     ? `${order.orderNumber}-food-list.png`
     : `${order.orderNumber}-food-list.html`;
   const fileBlob =
     pngBlob ??
-    new Blob([buildPrintableOrderHtml(order, categories, items, resolvedImages)], {
+    new Blob([buildPrintableOrderHtml(order, categories, items, images, letterhead)], {
       type: 'text/html;charset=utf-8',
     });
   const mimeType = pngBlob ? 'image/png' : 'text/html';

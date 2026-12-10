@@ -3137,12 +3137,16 @@
   width: 100%;
   max-width: 895px;
   margin-inline: auto;
+}
+.reference-order-sheet > svg {
+  display: block;
+  width: 100%;
+  height: auto;
   background: #ffffff;
   box-shadow: 0 10px 24px #17355025;
-  overflow: hidden;
 }
-.reference-order-sheet > svg { display: block; width: 100%; height: auto; }
-@page { size: A4 portrait; margin: 9mm; }
+.reference-order-sheet > svg + svg { margin-top: 16px; }
+@page { size: A4 portrait; margin: 20mm 9mm; }
 @media print {
   body:has(.reference-order-sheet) .app-shell {
     display: block;
@@ -3150,11 +3154,25 @@
     min-height: 0;
   }
   body:has(.reference-order-sheet) .app-main { display: block; padding: 0; }
-  .reference-order-sheet {
-    width: min(100%, calc(277mm * var(--reference-order-ratio)));
-    max-width: 100%;
+  body:has(.reference-order-sheet) .app-main :not(.reference-order-sheet, .reference-order-sheet *, :has(.reference-order-sheet)) {
+    display: none !important;
+  }
+  .app-main :has(.reference-order-sheet) {
+    display: block;
+    margin: 0 !important;
+    padding: 0;
+    border: 0;
+    background: transparent;
     box-shadow: none;
-    break-inside: avoid;
+    overflow: visible;
+  }
+  .reference-order-sheet {
+    max-width: 192mm;
     print-color-adjust: exact;
   }
+  .reference-order-sheet > svg {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+  .reference-order-sheet > svg + svg { margin-top: 0; break-before: page; }
 }

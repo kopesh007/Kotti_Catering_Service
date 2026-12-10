@@ -281,8 +281,8 @@ export const TA = {
     whatsappShareButton: 'WhatsApp-ல் பகிர்',
     newOrderButton: 'புதிய ஆர்டர் எடு',
     downloadedToast: 'உணவுப் பட்டியல் பதிவிறக்கம் செய்யப்பட்டது.',
-    copiedToast: 'முழு உணவுப் பட்டியல் படம் பதிவிறக்கப்பட்டது — WhatsApp-ல் பகிரலாம்.',
-    sharedToast: 'முழு உணவுப் பட்டியல் படம் பகிரப்பட்டது.',
+    copiedToast: 'முழு உணவுப் பட்டியல் பதிவிறக்கப்பட்டது. WhatsApp-ல் பகிரலாம்.',
+    sharedToast: 'முழு உணவுப் பட்டியல் பகிரப்பட்டது.',
     shareFailedToast: 'பகிர முடியவில்லை. நகலெடு (Copy) பொத்தானைப் பயன்படுத்தவும்.',
   },
 

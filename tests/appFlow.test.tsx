@@ -463,12 +463,22 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
       value: () => true,
       configurable: true,
     });
-    fireEvent.click(screen.getByRole('button', { name: TA.summary.shareListButton }));
-    await waitFor(() => {
-      expect(shareMock).toHaveBeenCalledTimes(1);
-      expect(shareMock.mock.calls[0][0].files).toHaveLength(1);
-      expect(screen.getByText(TA.summary.sharedToast)).toBeTruthy();
-    });
+    const fetchImages = vi.spyOn(window, 'fetch').mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(['image'], { type: 'image/png' }),
+    } as Response);
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: TA.summary.shareListButton }));
+      await waitFor(() => {
+        expect(shareMock).toHaveBeenCalledTimes(1);
+        expect(shareMock.mock.calls[0][0].files).toHaveLength(1);
+        expect(screen.getByText(TA.summary.sharedToast)).toBeTruthy();
+      });
+    } finally {
+      canvas.mockRestore();
+      fetchImages.mockRestore();
+    }
 
     // Return to Index page and enter Admin Portal -> created order must appear in Admin Orders tab
     fireEvent.click(screen.getByRole('button', { name: new RegExp(TA.nav.backToPortalIndex) }));
@@ -737,8 +747,8 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
 
     const document = new DOMParser().parseFromString(html, 'text/html');
     expect(document.querySelector('svg title')?.textContent).toContain('M. ராஜி & A. கோட்டி');
-    expect(document.querySelector('[data-sheet-frame]')).not.toBeNull();
-    expect(document.querySelector('[data-sheet-temple]')).not.toBeNull();
+    expect(document.querySelector('[data-sheet-letterhead]')?.getAttribute('href'))
+      .toBe('./images/kotti-order-letterhead.png');
     expect(document.querySelector('[data-sheet-service]')).toBeNull();
 
     const labourHtml = buildPrintableOrderHtml({
@@ -751,5 +761,30 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     const rows = document.querySelectorAll('[data-sheet-dish]');
     expect(rows).toHaveLength(1);
     expect(rows[0].querySelector('path, [role="checkbox"]')).toBeNull();
+
+    const snapshots = Array.from({ length: 35 }, (_, index) => ({
+      ...sampleOrder.selectedFoodSnapshots[0],
+      foodId: `dish-${index}`,
+      foodNameTa: `உணவு ${index + 1}`,
+    }));
+    const embeddedLetterhead = 'data:image/png;base64,TEST';
+    const longHtml = buildPrintableOrderHtml({
+      ...sampleOrder,
+      selectedFoodIds: snapshots.map((snapshot) => snapshot.foodId),
+      selectedFoodSnapshots: snapshots,
+    }, [], [], {}, embeddedLetterhead);
+    const longDocument = new DOMParser().parseFromString(longHtml, 'text/html');
+    const pages = [...longDocument.querySelectorAll('[data-sheet-page]')];
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) {
+      expect(page.getAttribute('viewBox')).toBe('0 0 1086 1448');
+      expect(page.querySelector('[data-sheet-letterhead]')?.getAttribute('href')).toBe(embeddedLetterhead);
+      expect(page.querySelector('[data-sheet-dish]')).not.toBeNull();
+      for (const row of page.querySelectorAll('[data-sheet-dish] > text')) {
+        expect(Number(row.getAttribute('y'))).toBeLessThan(1288);
+      }
+    }
+    expect([...longDocument.querySelectorAll('[data-sheet-dish] > text')].map((row) => row.textContent))
+      .toEqual(snapshots.map((snapshot) => snapshot.foodNameTa));
   });
 });

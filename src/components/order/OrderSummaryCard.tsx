@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { buildReferenceOrderSheet } from '../../services/referenceOrderSheet';
 import { resolveImageToDataUrl } from '../../services/orderExportService';
 import { TA } from '../../i18n/ta';
@@ -139,7 +139,6 @@ export function OrderSummaryCard({
   return (
     <div className="section-stack">
       <div className="reference-order-sheet"
-        style={{ '--reference-order-ratio': sheet.width / sheet.height } as CSSProperties}
         dangerouslySetInnerHTML={{ __html: sheet.markup }}
       />
       <p className="subtle-caption no-print">{TA.summary.deviceOnlyNotice}</p>

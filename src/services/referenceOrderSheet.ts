@@ -1,34 +1,39 @@
 import type { GroupedSelectedFood } from '../components/stage2/contracts';
-import { TEMPLE_FOOTER_ART_SVG } from '../data/menuTemplateSvg';
 import { TA } from '../i18n/ta';
 import type { CateringOrder } from '../models/order';
 import { groupSelectedDishes } from './dishGroups';
 import { formatTamilDate } from './orderService';
 
-export const ORDER_SHEET_LOGO = './images/rk-logo.jpg';
-export const ORDER_SHEET_LOGO_KEY = '__sheet_logo__';
+export const ORDER_SHEET_LETTERHEAD = './images/kotti-order-letterhead.png';
 
-const WIDTH = 1054;
-const FRAME_INSET = 25;
-const MARGIN = 69;
+const WIDTH = 1086;
+const HEIGHT = 1448;
+// Coordinates in the original artwork. Keep the live content clear of its
+// header, the inner gold frame and the flourishes at the foot of each page.
+const MARGIN = 60;
+const CONTENT_TOP = 360;
+const CONTENT_BOTTOM = 1288;
+const FOOTER_BASELINE = 1325;
 const CONTENT_WIDTH = WIDTH - 2 * MARGIN;
 const ROW_HEIGHT = 57;
 const GROUP_HEADING_HEIGHT = 36;
 const MEAL_HEADING_HEIGHT = 54;
 const MEAL_PADDING = 15;
 const COLUMN_GAP = 22;
+const PANEL_GAP = 18;
+const GROUP_GAP = 7;
+const MEAL_OVERHEAD = MEAL_HEADING_HEIGHT + 9 + 8;
+const NOTE_LINE_HEIGHT = 27;
 const FONT_FAMILY = "'Noto Sans Tamil', 'Nirmala UI', Latha, 'Tamil MN', sans-serif";
 
 const PALETTE = {
   white: '#ffffff',
-  navy: '#183550',
-  blue: '#235985',
+  navy: '#17264f',
+  blue: '#102f75',
   teal: '#12675e',
   muted: '#4e667a',
   background: '#f2f7fc',
   rule: '#dce7ef',
-  frame: '#9bbbbf',
-  ornament: '#4d9389',
 };
 
 export function escapeMarkup(text: string): string {
@@ -61,13 +66,13 @@ function text(value: string, x: number, y: number, size: number, maxWidth: numbe
     text-anchor="${options.end ? 'end' : 'start'}" fill="${options.color ?? PALETTE.navy}"${squeeze}>${escapeMarkup(value)}</text>`;
 }
 
-function noteLines(note: string): string[] {
-  const words = note.trim().split(/\s+/).filter(Boolean);
+function wrapText(value: string, size: number, width: number, bold = false): string[] {
+  const words = value.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
   for (const word of words) {
     const next = current ? `${current} ${word}` : word;
-    if (current && estimateWidth(next, 19) > CONTENT_WIDTH - 44) {
+    if (current && estimateWidth(next, size, bold) > width) {
       lines.push(current);
       current = word;
     } else {
@@ -90,16 +95,37 @@ function mealSections(meal: Meal) {
     : [{ title: '', items: meal.items }];
 }
 
+type MealSection = ReturnType<typeof mealSections>[number];
+
+function takeMealSections(sections: MealSection[], availableHeight: number) {
+  const visible: MealSection[] = [];
+  let remainingHeight = availableHeight - MEAL_OVERHEAD;
+  while (sections.length) {
+    const section = sections[0];
+    const headingHeight = section.title ? GROUP_HEADING_HEIGHT : 0;
+    const count = Math.floor((remainingHeight - headingHeight - GROUP_GAP) / ROW_HEIGHT);
+    if (count < 1) break;
+    const items = section.items.slice(0, count);
+    visible.push({ title: section.title, items });
+    remainingHeight -= headingHeight + GROUP_GAP + items.length * ROW_HEIGHT;
+    if (items.length === section.items.length) {
+      sections.shift();
+    } else {
+      sections[0] = { title: section.title, items: section.items.slice(count) };
+    }
+  }
+  return visible;
+}
+
 function renderMeal(
-  meal: Meal,
-  index: number,
+  title: string,
+  sections: MealSection[],
   x: number,
   y: number,
   width: number,
   prefix: string,
   images: Record<string, string>,
 ): { markup: string; height: number } {
-  const sections = mealSections(meal);
   let rowY = y + MEAL_HEADING_HEIGHT + 9;
   const innerX = x + MEAL_PADDING;
   const innerWidth = width - 2 * MEAL_PADDING;
@@ -114,7 +140,7 @@ function renderMeal(
       rowY += ROW_HEIGHT;
       const source = images[item.id] ?? item.imageRef ?? '';
       const hasPhoto = canUseImage(source);
-      const clipId = `${prefix}-photo-${index}-${sectionIndex}-${itemIndex}`;
+      const clipId = `${prefix}-photo-${sectionIndex}-${itemIndex}`;
       const photoX = innerX + innerWidth - 58;
       return `<g data-sheet-dish="">
         ${text(item.nameTa, innerX, top + 35, 24, innerWidth - (hasPhoto ? 69 : 0), { bold: true })}
@@ -124,7 +150,7 @@ function renderMeal(
         ${itemIndex < section.items.length - 1 ? `<line x1="${innerX}" x2="${innerX + innerWidth}" y1="${rowY}" y2="${rowY}" stroke="${PALETTE.rule}"/>` : ''}
       </g>`;
     }).join('');
-    rowY += 7;
+    rowY += GROUP_GAP;
     return heading + dishes;
   }).join('');
 
@@ -133,41 +159,20 @@ function renderMeal(
     height,
     markup: `<g data-sheet-meal="">
       <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="13" fill="${PALETTE.white}" stroke="${PALETTE.rule}" stroke-width="1.5"/>
-      <path d="M${x} ${y + MEAL_HEADING_HEIGHT}V${y + 13}q0-13 13-13h${width - 26}q13 0 13 13v${MEAL_HEADING_HEIGHT - 13}Z" fill="${PALETTE.teal}"/>
-      ${text(meal.categoryNameTa, innerX, y + 36, 28, innerWidth, { color: PALETTE.white, bold: true })}
+      <path d="M${x} ${y + MEAL_HEADING_HEIGHT}V${y + 13}q0-13 13-13h${width - 26}q13 0 13 13v${MEAL_HEADING_HEIGHT - 13}Z" fill="${PALETTE.blue}"/>
+      ${text(title, innerX, y + 36, 28, innerWidth, { color: PALETTE.white, bold: true })}
       ${content}
     </g>`,
   };
-}
-
-// Reuse the approved gopuram artwork in a quiet teal footer. The SVG itself
-// remains vector artwork in print and is identical across export formats.
-const TEMPLE_MOTIF = TEMPLE_FOOTER_ART_SVG
-  .replace('<svg ', '<svg data-sheet-temple="" x="243" width="568" height="109" ')
-  .replace('0 0 760 120', '105 0 550 120')
-  .replace('#b59449', PALETTE.ornament)
-  .replace(/#fcf7eb/g, PALETTE.white)
-  .replace('opacity="0.42"', 'opacity="0.52"');
-
-function kolam(x: number, y: number, rotation: number): string {
-  return `<g transform="translate(${x} ${y}) rotate(${rotation})"
-      fill="none" stroke="${PALETTE.ornament}" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
-    <path d="M-11 0C-17-6-9-15-3-10C2-6-3-2 0 0C3 2 6-2 10 3C15 9 6 17 0 11C-6 17-15 9-10 3C-6-2-3 2 0 0C3-2-2-6 3-10C9-15 17-6 11 0"/>
-    <path d="M-6 0 0-6 6 0 0 6Z"/>
-    <circle r="1.15" fill="${PALETTE.ornament}" stroke="none"/>
-  </g>`;
 }
 
 export function buildReferenceOrderSheet(
   order: CateringOrder,
   groups: Meal[],
   images: Record<string, string> = {},
-): { markup: string; width: number; height: number } {
+  letterhead = ORDER_SHEET_LETTERHEAD,
+) {
   const prefix = `rs-${order.id.replace(/[^a-z0-9_-]/gi, '-')}`;
-  const titleId = `${prefix}-title`;
-  const logoClipId = `${prefix}-logo-clip`;
-  const providedLogo = images[ORDER_SHEET_LOGO_KEY];
-  const logo = providedLogo && canUseImage(providedLogo) ? providedLogo : ORDER_SHEET_LOGO;
   const details = order.customer;
   const service = details.service;
   const serviceLabels = TA.orderService;
@@ -179,77 +184,113 @@ export function buildReferenceOrderSheet(
   const badgeBackground = service?.type === 'contract' ? '#e6f0fa' : '#e5f4ef';
   const badgeWidth = Math.min(CONTENT_WIDTH / 2, Math.ceil(estimateWidth(serviceLabel, 21, true) + 38));
   const badgeX = WIDTH - MARGIN - badgeWidth;
-  const accessibleTitle = [TA.brand.name, TA.summary.pageTitle, order.orderNumber, serviceLabel].filter(Boolean).join(' · ');
-  const notes = noteLines(details.additionalNotes ? `${TA.summary.notesField} · ${details.additionalNotes}` : '');
-  const infoY = 235;
-  const infoHeight = 143 + notes.length * 27 + (notes.length ? 12 : 0);
+  const orderRef = `${TA.summary.orderRefLabel} ${order.orderNumber}`;
+  const title = 'உணவுப் பட்டியல்';
+  const accessibleTitle = [TA.brand.name, title, order.orderNumber, serviceLabel].filter(Boolean).join(' · ');
+  const notes = wrapText(details.additionalNotes ? `${TA.summary.notesField} · ${details.additionalNotes}` : '',
+    19, CONTENT_WIDTH - 44);
+
+  const panels: string[][] = [[]];
+  let currentY = CONTENT_TOP + 88;
+  const nextPage = () => {
+    panels.push([]);
+    currentY = CONTENT_TOP + 57;
+  };
+  const add = (markup: string) => panels[panels.length - 1].push(markup);
+
   const fieldX = MARGIN + 22;
   const fieldGap = 20;
   const fieldWidth = (CONTENT_WIDTH - 44 - 2 * fieldGap) / 3;
   const fieldCenter = fieldX + fieldWidth + fieldGap;
   const fieldRight = fieldCenter + fieldWidth + fieldGap;
+  const field = (label: string, value: string, x: number, y: number, width: number) => {
+    const lines = wrapText(value, 23, width, true);
+    return {
+      height: 29 + Math.max(1, lines.length) * 27,
+      markup: text(label, x, y, 17, width, { color: PALETTE.muted }) +
+        lines.map((line, i) => text(line, x, y + 29 + i * 27, 23, width, { bold: true })).join(''),
+    };
+  };
 
-  const field = (label: string, value: string, x: number, y: number, width: number) =>
-    text(label, x, y, 17, width, { color: PALETTE.muted }) +
-    text(value, x, y + 29, 23, width, { bold: true });
+  const firstRow = [
+    field(TA.summary.customerNameField, details.customerName, fieldX, currentY + 27, fieldWidth),
+    field(TA.summary.ceremonyField, details.ceremonyType, fieldCenter, currentY + 27, fieldWidth),
+    field(TA.summary.dateField, formatTamilDate(details.eventDate), fieldRight, currentY + 27, fieldWidth),
+  ];
+  const secondRowY = currentY + 37 + Math.max(...firstRow.map((entry) => entry.height));
+  const secondRow = [
+    field(TA.summary.locationField, details.eventLocation, fieldX, secondRowY, 2 * fieldWidth + fieldGap),
+    field(TA.summary.phoneField, details.phoneNumber, fieldRight, secondRowY, fieldWidth),
+  ];
+  const detailsBottom = secondRowY + Math.max(...secondRow.map((entry) => entry.height)) - 5;
+  add(`<rect x="${MARGIN}" y="${currentY}" width="${CONTENT_WIDTH}" height="${detailsBottom - currentY}" rx="12" fill="${PALETTE.background}"/>
+    ${[...firstRow, ...secondRow].map((entry) => entry.markup).join('')}`);
+  currentY = detailsBottom + PANEL_GAP;
 
-  let currentY = infoY + infoHeight + 25;
-  const panels: string[] = [];
-  for (let i = 0; i < groups.length; i += 2) {
-    const row = groups.slice(i, i + 2);
-    const cardWidth = row.length === 1 ? CONTENT_WIDTH : (CONTENT_WIDTH - COLUMN_GAP) / 2;
-    const cards = row.map((meal, col) =>
-      renderMeal(meal, i + col, MARGIN + col * (cardWidth + COLUMN_GAP), currentY, cardWidth, prefix, images));
-    panels.push(...cards.map((card) => card.markup));
-    currentY += Math.max(...cards.map((card) => card.height)) + 21;
+  let noteOffset = 0;
+  while (noteOffset < notes.length) {
+    const lineCount = Math.floor((CONTENT_BOTTOM - currentY - 14) / NOTE_LINE_HEIGHT);
+    if (lineCount < 1) {
+      nextPage();
+      continue;
+    }
+    const lines = notes.slice(noteOffset, noteOffset + lineCount);
+    const noteHeight = lines.length * NOTE_LINE_HEIGHT + 14;
+    add(`<rect x="${MARGIN}" y="${currentY}" width="${CONTENT_WIDTH}" height="${noteHeight}" rx="12" fill="${PALETTE.background}"/>
+      ${lines.map((line, index) => text(line, fieldX, currentY + 25 + index * NOTE_LINE_HEIGHT, 19, CONTENT_WIDTH - 44,
+        { color: PALETTE.muted })).join('')}`);
+    noteOffset += lines.length;
+    currentY += noteHeight + PANEL_GAP;
   }
 
-  if (!groups.length) {
-    panels.push(text(TA.summary.noFoodSelectedInOrder, MARGIN, currentY + 29, 21, CONTENT_WIDTH, { color: PALETTE.muted }));
-    currentY += 57;
+  for (let i = 0; i < groups.length; i += 2) {
+    const meals = groups.slice(i, i + 2);
+    const remaining = meals.map(mealSections);
+    const cardWidth = meals.length === 1 ? CONTENT_WIDTH : (CONTENT_WIDTH - COLUMN_GAP) / 2;
+    while (remaining.some((sections) => sections.length)) {
+      const cards = meals.flatMap((meal, col) => {
+        const sections = takeMealSections(remaining[col], CONTENT_BOTTOM - currentY);
+        if (!sections.length) return [];
+        const x = MARGIN + col * (cardWidth + COLUMN_GAP);
+        return [renderMeal(meal.categoryNameTa, sections, x, currentY, cardWidth, `${prefix}-${panels.length}-${i + col}`, images)];
+      });
+      cards.forEach((card) => add(card.markup));
+      if (remaining.some((sections) => sections.length)) {
+        nextPage();
+      } else {
+        currentY += Math.max(...cards.map((card) => card.height)) + PANEL_GAP;
+      }
+    }
   }
 
   const dishCount = groups.reduce((total, group) => total + group.items.length, 0);
-  const templeY = currentY + 44;
-  const height = templeY + 109 + FRAME_INSET + 17;
-  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}"
-      font-family="${FONT_FAMILY}" role="img" aria-labelledby="${titleId}">
-    <title id="${titleId}">${escapeMarkup(accessibleTitle)}</title>
-    <rect width="${WIDTH}" height="${height}" fill="${PALETTE.white}"/>
-    <rect data-sheet-frame="" x="${FRAME_INSET}" y="${FRAME_INSET}"
-      width="${WIDTH - 2 * FRAME_INSET}" height="${height - 2 * FRAME_INSET}"
-      rx="17" fill="none" stroke="${PALETTE.frame}" stroke-width="1.6"/>
-    ${kolam(FRAME_INSET + 24, FRAME_INSET + 22, -45)}
-    ${kolam(WIDTH - FRAME_INSET - 24, FRAME_INSET + 22, 45)}
-    ${kolam(FRAME_INSET + 24, height - FRAME_INSET - 22, 45)}
-    ${kolam(WIDTH - FRAME_INSET - 24, height - FRAME_INSET - 22, -45)}
-    <clipPath id="${logoClipId}"><rect x="${MARGIN}" y="53" width="82" height="82" rx="14"/></clipPath>
-    <image href="${escapeMarkup(logo)}" x="${MARGIN}" y="53" width="82" height="82"
-      preserveAspectRatio="xMidYMid slice" clip-path="url(#${logoClipId})"/>
-    ${text(TA.brand.name, MARGIN + 102, 84, 34, CONTENT_WIDTH - 102, { bold: true })}
-    ${text(TA.brand.role, MARGIN + 102, 114, 21, CONTENT_WIDTH - 102, { color: PALETTE.teal, bold: true })}
-    ${text(TA.brand.tagline, MARGIN + 102, 142, 18, CONTENT_WIDTH - 102, { color: PALETTE.muted })}
-    ${serviceLabel ? `<g data-sheet-service="${service?.type}">
-      <rect x="${badgeX}" y="148" width="${badgeWidth}" height="37" rx="10" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
-      ${text(serviceLabel, badgeX + 18, 174, 21, badgeWidth - 36, { color: badgeInk, bold: true })}
-    </g>` : ''}
-    ${text('உணவுப் பட்டியல்', MARGIN, 206, 35, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
-    ${text(`${TA.summary.orderRefLabel} ${order.orderNumber}`, WIDTH - MARGIN, 205, 19, CONTENT_WIDTH / 2 - 10,
-      { color: PALETTE.muted, end: true })}
-    <line x1="${MARGIN}" x2="${WIDTH - MARGIN}" y1="219" y2="219" stroke="${PALETTE.teal}" stroke-width="2"/>
-    <rect x="${MARGIN}" y="${infoY}" width="${CONTENT_WIDTH}" height="${infoHeight}" rx="14" fill="${PALETTE.background}"/>
-    ${field(TA.summary.customerNameField, details.customerName, fieldX, infoY + 28, fieldWidth)}
-    ${field(TA.summary.ceremonyField, details.ceremonyType, fieldCenter, infoY + 28, fieldWidth)}
-    ${field(TA.summary.dateField, formatTamilDate(details.eventDate), fieldRight, infoY + 28, fieldWidth)}
-    ${field(TA.summary.locationField, details.eventLocation, fieldX, infoY + 95, 2 * fieldWidth + fieldGap)}
-    ${field(TA.summary.phoneField, details.phoneNumber, fieldRight, infoY + 95, fieldWidth)}
-    ${notes.map((line, index) => text(line, fieldX, infoY + 157 + index * 27, 19, CONTENT_WIDTH - 44,
-      { color: PALETTE.muted })).join('')}
-    ${panels.join('')}
-    <line x1="${MARGIN}" x2="${WIDTH - MARGIN}" y1="${currentY}" y2="${currentY}" stroke="${PALETTE.rule}"/>
-    ${text(`${TA.summary.totalItemsLabel} ${dishCount}`, WIDTH - MARGIN, currentY + 30, 19, CONTENT_WIDTH,
-      { color: PALETTE.teal, bold: true, end: true })}
-    ${TEMPLE_MOTIF.replace('<svg ', `<svg y="${templeY}" `)}
-  </svg>`;
-  return { markup, width: WIDTH, height };
+  if (!dishCount) {
+    if (currentY + 36 > CONTENT_BOTTOM) nextPage();
+    add(text(TA.summary.noFoodSelectedInOrder, MARGIN, currentY + 29, 21, CONTENT_WIDTH, { color: PALETTE.muted }));
+  }
+
+  const pages = panels.map((body, index) => {
+    const titleId = `${prefix}-title-${index + 1}`;
+    const firstPage = index === 0;
+    const headingBaseline = CONTENT_TOP + 35;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}"
+      font-family="${FONT_FAMILY}" xml:lang="ta" role="img" aria-labelledby="${titleId}" data-sheet-page="">
+      <title id="${titleId}">${escapeMarkup(accessibleTitle)}</title>
+      <image data-sheet-letterhead="" href="${escapeMarkup(letterhead)}" width="${WIDTH}" height="${HEIGHT}"/>
+      ${text(title, MARGIN, headingBaseline, firstPage ? 35 : 28, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
+      ${text(orderRef, WIDTH - MARGIN, firstPage ? CONTENT_TOP + 70 : headingBaseline,
+        19, CONTENT_WIDTH / 2, { color: PALETTE.muted, end: true })}
+      ${firstPage && serviceLabel ? `<g data-sheet-service="${service?.type}">
+        <rect x="${badgeX}" y="${CONTENT_TOP + 7}" width="${badgeWidth}" height="37" rx="10" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
+        ${text(serviceLabel, badgeX + 18, CONTENT_TOP + 33, 21, badgeWidth - 36, { color: badgeInk, bold: true })}
+      </g>` : ''}
+      ${body.join('')}
+      ${panels.length > 1 ? text(`${index + 1} / ${panels.length}`, MARGIN, FOOTER_BASELINE, 18, CONTENT_WIDTH / 2,
+        { color: PALETTE.muted }) : ''}
+      ${index === panels.length - 1 ? text(`${TA.summary.totalItemsLabel} ${dishCount}`, WIDTH - MARGIN, FOOTER_BASELINE, 19,
+        CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true, end: true }) : ''}
+    </svg>`;
+  });
+
+  return { pages, markup: pages.join(''), width: WIDTH, height: HEIGHT };
 }
