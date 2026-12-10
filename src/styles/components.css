@@ -3145,7 +3145,6 @@
   background: #ffffff;
   box-shadow: 0 10px 24px #17355025;
 }
-.reference-order-sheet > svg + svg { margin-top: 16px; }
 @page { size: A4 portrait; margin: 20mm 9mm; }
 @media print {
   body:has(.reference-order-sheet) .app-shell {
@@ -3174,5 +3173,4 @@
     box-shadow: none;
     break-inside: avoid;
   }
-  .reference-order-sheet > svg + svg { margin-top: 0; break-before: page; }
 }

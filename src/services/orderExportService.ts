@@ -14,6 +14,9 @@ import {
 const EXPORT_IMAGE_TIMEOUT_MS = 10_000;
 const LETTERHEAD_TIMEOUT_MS = 30_000;
 const EXPORT_PHOTO_CONCURRENCY = 6;
+const EXPORT_THUMBNAIL_EDGE = 128;
+// Ten pixels per millimetre, with the same A4 margins as the print stylesheet.
+const A4_IMAGE = { width: 2100, height: 2970, x: 90, y: 200, contentWidth: 1920 };
 let orderLetterhead: Promise<string> | undefined;
 
 export function formatOrderListText(
@@ -171,13 +174,11 @@ export function buildPrintableOrderHtml(
     body { margin: 0; padding: 16px; background: #edf3f8; }
     main { max-width: 895px; margin: auto; }
     main > svg { display: block; width: 100%; height: auto; box-shadow: 0 10px 24px #17355020; }
-    main > svg + svg { margin-top: 16px; }
     @page { size: A4 portrait; margin: 20mm 9mm; }
     @media print {
       body { padding: 0; background: white; print-color-adjust: exact; }
       main { max-width: 192mm; }
       main > svg { box-shadow: none; break-inside: avoid; }
-      main > svg + svg { margin-top: 0; break-before: page; }
     }
   </style>
 </head>
@@ -221,10 +222,34 @@ async function resolveAllOrderImages(
     await Promise.all(photos.slice(index, index + EXPORT_PHOTO_CONCURRENCY).map(async ({ imageRef, imageAssetId, ids }) => {
       const url = await resolveImageToDataUrl(imageRef, imageAssetId);
       if (!url) return;
-      for (const id of ids) resolvedImages[id] = url;
+      const thumbnail = await resizeOrderPhoto(url);
+      for (const id of ids) resolvedImages[id] = thumbnail;
     }));
   }
   return { letterhead, images: resolvedImages };
+}
+
+async function resizeOrderPhoto(source: string): Promise<string> {
+  if (!source.startsWith('data:image/') || typeof Image === 'undefined') return source;
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const edge = Math.max(image.naturalWidth, image.naturalHeight);
+    if (edge <= EXPORT_THUMBNAIL_EDGE) return source;
+    const scale = EXPORT_THUMBNAIL_EDGE / edge;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return source;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.88);
+  } catch {
+    return source;
+  }
 }
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
@@ -253,31 +278,24 @@ export async function renderOrderTemplatePngBlob(
     items: group.items.map((item) => ({ ...item, imageRef: undefined })),
   }));
   const sheet = buildReferenceOrderSheet(order, groups, embeddedImages, letterhead);
-  // Use the printable HTML fallback if a tall order would need a very large
-  // canvas or yield a PNG too narrow to keep the menu legible.
-  const scale = Math.min(1, 8192 / (sheet.height * sheet.pages.length));
-  if (scale < 0.75) return null;
-  const pageHeight = Math.floor(sheet.height * scale);
   const canvas = document.createElement('canvas');
-  canvas.width = Math.floor(sheet.width * scale);
-  canvas.height = pageHeight * sheet.pages.length;
+  canvas.width = A4_IMAGE.width;
+  canvas.height = A4_IMAGE.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
+  const source = URL.createObjectURL(new Blob([sheet.markup], { type: 'image/svg+xml;charset=utf-8' }));
   try {
-    for (const [index, page] of sheet.pages.entries()) {
-      const source = URL.createObjectURL(new Blob([page], { type: 'image/svg+xml;charset=utf-8' }));
-      try {
-        const image = await loadHtmlImage(source);
-        if (!image) return null;
-        ctx.drawImage(image, 0, index * pageHeight, canvas.width, pageHeight);
-      } finally {
-        URL.revokeObjectURL(source);
-      }
-    }
+    const image = await loadHtmlImage(source);
+    if (!image) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, A4_IMAGE.x, A4_IMAGE.y, A4_IMAGE.contentWidth, A4_IMAGE.contentWidth * sheet.height / sheet.width);
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   } catch {
     return null;
+  } finally {
+    URL.revokeObjectURL(source);
   }
 }
 

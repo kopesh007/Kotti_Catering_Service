@@ -13,7 +13,7 @@ import {
 import { AdminAuthService } from '../src/services/adminAuthService';
 import { AdminCredentialRepository } from '../src/storage/adminCredentialRepository';
 import { createOrUpdateOrder } from '../src/services/orderService';
-import { getTodayOrderDateString } from '../src/services/orderValidation';
+import { getTodayOrderDateString, MAX_ORDER_FOOD_ITEMS } from '../src/services/orderValidation';
 import { CloudCatalogRepository } from '../src/storage/cloudCatalogRepository';
 import { CloudOrderService } from '../src/storage/cloudOrderService';
 import { CatalogRepository } from '../src/storage/catalogRepository';
@@ -793,7 +793,7 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     expect(rows).toHaveLength(1);
     expect(rows[0].querySelector('path, [role="checkbox"]')).toBeNull();
 
-    const snapshots = Array.from({ length: 35 }, (_, index) => ({
+    const snapshots = Array.from({ length: MAX_ORDER_FOOD_ITEMS }, (_, index) => ({
       ...sampleOrder.selectedFoodSnapshots[0],
       foodId: `dish-${index}`,
       foodNameTa: `உணவு ${index + 1}`,
@@ -801,12 +801,13 @@ describe('M. ராஜி & A. கோட்டி Index Page, User Portal & Admi
     const embeddedLetterhead = 'data:image/png;base64,TEST';
     const longHtml = buildPrintableOrderHtml({
       ...sampleOrder,
+      customer: { ...sampleOrder.customer, additionalNotes: 'ஏற்பாட்டு குறிப்பு '.repeat(60).trim() },
       selectedFoodIds: snapshots.map((snapshot) => snapshot.foodId),
       selectedFoodSnapshots: snapshots,
     }, [], [], {}, embeddedLetterhead);
     const longDocument = new DOMParser().parseFromString(longHtml, 'text/html');
     const pages = [...longDocument.querySelectorAll('[data-sheet-page]')];
-    expect(pages.length).toBeGreaterThan(1);
+    expect(pages).toHaveLength(1);
     for (const page of pages) {
       expect(page.getAttribute('viewBox')).toBe('0 0 1086 1448');
       expect(page.querySelector('[data-sheet-letterhead]')?.getAttribute('href')).toBe(embeddedLetterhead);

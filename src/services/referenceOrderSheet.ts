@@ -96,25 +96,32 @@ function mealSections(meal: Meal) {
 }
 
 type MealSection = ReturnType<typeof mealSections>[number];
+type Dish = Meal['items'][number];
 
-function takeMealSections(sections: MealSection[], availableHeight: number) {
-  const visible: MealSection[] = [];
-  let remainingHeight = availableHeight - MEAL_OVERHEAD;
-  while (sections.length) {
-    const section = sections[0];
-    const headingHeight = section.title ? GROUP_HEADING_HEIGHT : 0;
-    const count = Math.floor((remainingHeight - headingHeight - GROUP_GAP) / ROW_HEIGHT);
-    if (count < 1) break;
-    const items = section.items.slice(0, count);
-    visible.push({ title: section.title, items });
-    remainingHeight -= headingHeight + GROUP_GAP + items.length * ROW_HEIGHT;
-    if (items.length === section.items.length) {
-      sections.shift();
-    } else {
-      sections[0] = { title: section.title, items: section.items.slice(count) };
-    }
-  }
-  return visible;
+function mealHeight(sections: MealSection[]): number {
+  return MEAL_OVERHEAD + sections.reduce((height, section) =>
+    height + (section.title ? GROUP_HEADING_HEIGHT : 0) + section.items.length * ROW_HEIGHT + GROUP_GAP, 0);
+}
+
+function renderDish(
+  item: Dish,
+  source: string,
+  clipId: string,
+  layout: { x: number; y: number; width: number; rowHeight: number; fontSize: number; photoWidth: number; photoHeight: number },
+  divider: boolean,
+): string {
+  const { x, y, width, rowHeight, fontSize, photoWidth, photoHeight } = layout;
+  const hasPhoto = canUseImage(source);
+  const photoX = x + width - photoWidth;
+  const photoY = y + (rowHeight - photoHeight) / 2;
+  return `<g data-sheet-dish="">
+    ${text(item.nameTa, x, y + (rowHeight + fontSize * 0.55) / 2, fontSize,
+      width - (hasPhoto ? photoWidth + 6 : 0), { bold: true })}
+    ${hasPhoto ? `<clipPath id="${clipId}"><rect x="${photoX}" y="${photoY}" width="${photoWidth}" height="${photoHeight}" rx="${Math.min(7, photoHeight / 6)}"/></clipPath>
+      <image href="${escapeMarkup(source)}" x="${photoX}" y="${photoY}" width="${photoWidth}" height="${photoHeight}"
+        preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>` : ''}
+    ${divider ? `<line x1="${x}" x2="${x + width}" y1="${y + rowHeight}" y2="${y + rowHeight}" stroke="${PALETTE.rule}"/>` : ''}
+  </g>`;
 }
 
 function renderMeal(
@@ -125,7 +132,7 @@ function renderMeal(
   width: number,
   prefix: string,
   images: Record<string, string>,
-): { markup: string; height: number } {
+): string {
   let rowY = y + MEAL_HEADING_HEIGHT + 9;
   const innerX = x + MEAL_PADDING;
   const innerWidth = width - 2 * MEAL_PADDING;
@@ -138,32 +145,99 @@ function renderMeal(
     const dishes = section.items.map((item, itemIndex) => {
       const top = rowY;
       rowY += ROW_HEIGHT;
-      const source = images[item.id] ?? item.imageRef ?? '';
-      const hasPhoto = canUseImage(source);
-      const clipId = `${prefix}-photo-${sectionIndex}-${itemIndex}`;
-      const photoX = innerX + innerWidth - 58;
-      return `<g data-sheet-dish="">
-        ${text(item.nameTa, innerX, top + 35, 24, innerWidth - (hasPhoto ? 69 : 0), { bold: true })}
-        ${hasPhoto ? `<clipPath id="${clipId}"><rect x="${photoX}" y="${top + 6}" width="58" height="44" rx="7"/></clipPath>
-          <image href="${escapeMarkup(source)}" x="${photoX}" y="${top + 6}" width="58" height="44"
-            preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>` : ''}
-        ${itemIndex < section.items.length - 1 ? `<line x1="${innerX}" x2="${innerX + innerWidth}" y1="${rowY}" y2="${rowY}" stroke="${PALETTE.rule}"/>` : ''}
-      </g>`;
+      return renderDish(item, images[item.id] ?? item.imageRef ?? '', `${prefix}-photo-${sectionIndex}-${itemIndex}`, {
+        x: innerX, y: top, width: innerWidth, rowHeight: ROW_HEIGHT, fontSize: 24, photoWidth: 58, photoHeight: 44,
+      }, itemIndex < section.items.length - 1);
     }).join('');
     rowY += GROUP_GAP;
     return heading + dishes;
   }).join('');
 
   const height = rowY - y + 8;
-  return {
-    height,
-    markup: `<g data-sheet-meal="">
+  return `<g data-sheet-meal="">
       <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="13" fill="${PALETTE.white}" stroke="${PALETTE.rule}" stroke-width="1.5"/>
       <path d="M${x} ${y + MEAL_HEADING_HEIGHT}V${y + 13}q0-13 13-13h${width - 26}q13 0 13 13v${MEAL_HEADING_HEIGHT - 13}Z" fill="${PALETTE.blue}"/>
       ${text(title, innerX, y + 36, 28, innerWidth, { color: PALETTE.white, bold: true })}
       ${content}
-    </g>`,
-  };
+    </g>`;
+}
+
+type MenuDish = { meal: Meal; section: MealSection; item: Dish };
+const COMPACT_MEAL_ROWS = 1.2;
+const COMPACT_GROUP_ROWS = 0.9;
+const COMPACT_COLUMN_GAP = 12;
+const MAX_MENU_COLUMNS = 5;
+
+function headingRows(previous: MenuDish | undefined, dish: MenuDish): number {
+  const newMeal = previous?.meal !== dish.meal;
+  return (newMeal ? COMPACT_MEAL_ROWS : 0) +
+    (dish.section.title && (newMeal || previous?.section !== dish.section) ? COMPACT_GROUP_ROWS : 0);
+}
+
+function balanceMenuColumns(dishes: MenuDish[], count: number) {
+  function split(capacity: number) {
+    const columns: { dishes: MenuDish[]; rows: number }[] = [];
+    let column: typeof columns[number] = { dishes: [], rows: 0 };
+    for (const dish of dishes) {
+      let rows = headingRows(column.dishes.at(-1), dish) + 1;
+      if (column.dishes.length && column.rows + rows > capacity) {
+        columns.push(column);
+        column = { dishes: [], rows: 0 };
+        rows = headingRows(undefined, dish) + 1;
+      }
+      column.dishes.push(dish);
+      column.rows += rows;
+    }
+    if (column.dishes.length) columns.push(column);
+    return columns;
+  }
+
+  let low = Math.floor(dishes.length / count);
+  let high = Math.ceil(dishes.length * (1 + COMPACT_MEAL_ROWS + COMPACT_GROUP_ROWS));
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (split(middle).length > count) low = middle + 1;
+    else high = middle;
+  }
+  return split(high);
+}
+
+function renderCompactMenu(dishes: MenuDish[], top: number, prefix: string, images: Record<string, string>) {
+  const height = CONTENT_BOTTOM - top;
+  let columns = balanceMenuColumns(dishes, 2);
+  const tallest = () => Math.max(...columns.map(({ rows }) => rows));
+  for (let count = 3; count <= MAX_MENU_COLUMNS && height / tallest() < 28; count += 1) {
+    columns = balanceMenuColumns(dishes, count);
+  }
+  const width = (CONTENT_WIDTH - (columns.length - 1) * COMPACT_COLUMN_GAP) / columns.length;
+  const rowHeight = Math.min(39, height / tallest());
+  const fontSize = Math.min(20, rowHeight * 0.67);
+  const photoHeight = rowHeight * 0.83;
+  const photoWidth = Math.min(54, photoHeight * 1.29);
+
+  return columns.map((column, columnIndex) => {
+    const x = MARGIN + columnIndex * (width + COMPACT_COLUMN_GAP);
+    let y = top;
+    let previous: MenuDish | undefined;
+    const content = column.dishes.map((dish, index) => {
+      const newMeal = previous?.meal !== dish.meal;
+      const newSection = dish.section.title && (newMeal || previous?.section !== dish.section);
+      const mealHeading = newMeal ? `<rect x="${x}" y="${y}" width="${width}" height="${COMPACT_MEAL_ROWS * rowHeight}" rx="4" fill="${PALETTE.blue}"/>
+        ${text(dish.meal.categoryNameTa, x + 6, y + rowHeight * 0.82, fontSize, width - 12, { color: PALETTE.white, bold: true })}` : '';
+      if (newMeal) y += COMPACT_MEAL_ROWS * rowHeight;
+      const sectionHeading = newSection
+        ? text(dish.section.title, x + 6, y + rowHeight * 0.65, fontSize * 0.85, width - 12, { color: PALETTE.teal, bold: true })
+        : '';
+      if (newSection) y += COMPACT_GROUP_ROWS * rowHeight;
+      const item = renderDish(dish.item, images[dish.item.id] ?? dish.item.imageRef ?? '', `${prefix}-compact-${columnIndex}-${index}`, {
+        x: x + 6, y, width: width - 12, rowHeight, fontSize, photoWidth, photoHeight,
+      }, true);
+      previous = dish;
+      y += rowHeight;
+      return mealHeading + sectionHeading + item;
+    }).join('');
+    return `<g data-sheet-column="">${content}</g>`;
+  }).join('');
 }
 
 export function buildReferenceOrderSheet(
@@ -190,14 +264,7 @@ export function buildReferenceOrderSheet(
   const notes = wrapText(details.additionalNotes ? `${TA.summary.notesField} · ${details.additionalNotes}` : '',
     19, CONTENT_WIDTH - 44);
 
-  const panels: string[][] = [[]];
-  let currentY = CONTENT_TOP + 88;
-  const nextPage = () => {
-    panels.push([]);
-    currentY = CONTENT_TOP + 57;
-  };
-  const add = (markup: string) => panels[panels.length - 1].push(markup);
-
+  const detailsTop = CONTENT_TOP + 88;
   const fieldX = MARGIN + 22;
   const fieldGap = 20;
   const fieldWidth = (CONTENT_WIDTH - 44 - 2 * fieldGap) / 3;
@@ -213,84 +280,72 @@ export function buildReferenceOrderSheet(
   };
 
   const firstRow = [
-    field(TA.summary.customerNameField, details.customerName, fieldX, currentY + 27, fieldWidth),
-    field(TA.summary.ceremonyField, details.ceremonyType, fieldCenter, currentY + 27, fieldWidth),
-    field(TA.summary.dateField, formatTamilDate(details.eventDate), fieldRight, currentY + 27, fieldWidth),
+    field(TA.summary.customerNameField, details.customerName, fieldX, detailsTop + 27, fieldWidth),
+    field(TA.summary.ceremonyField, details.ceremonyType, fieldCenter, detailsTop + 27, fieldWidth),
+    field(TA.summary.dateField, formatTamilDate(details.eventDate), fieldRight, detailsTop + 27, fieldWidth),
   ];
-  const secondRowY = currentY + 37 + Math.max(...firstRow.map((entry) => entry.height));
+  const secondRowY = detailsTop + 37 + Math.max(...firstRow.map((entry) => entry.height));
   const secondRow = [
     field(TA.summary.locationField, details.eventLocation, fieldX, secondRowY, 2 * fieldWidth + fieldGap),
     field(TA.summary.phoneField, details.phoneNumber, fieldRight, secondRowY, fieldWidth),
   ];
   const detailsBottom = secondRowY + Math.max(...secondRow.map((entry) => entry.height)) - 5;
-  add(`<rect x="${MARGIN}" y="${currentY}" width="${CONTENT_WIDTH}" height="${detailsBottom - currentY}" rx="12" fill="${PALETTE.background}"/>
-    ${[...firstRow, ...secondRow].map((entry) => entry.markup).join('')}`);
-  currentY = detailsBottom + PANEL_GAP;
+  const notesTop = detailsBottom + PANEL_GAP;
+  const notesHeight = notes.length ? notes.length * NOTE_LINE_HEIGHT + 14 : 0;
+  const detailsHeight = (notesHeight ? notesTop + notesHeight : detailsBottom) - detailsTop;
+  // Long customer notes share the same space without pushing the menu below the frame.
+  const detailsScale = Math.min(1, 265 / detailsHeight);
+  const menuTop = detailsTop + detailsHeight * detailsScale + PANEL_GAP;
+  const detailsMarkup = `<g transform="translate(0 ${detailsTop}) scale(1 ${detailsScale}) translate(0 -${detailsTop})">
+    <rect x="${MARGIN}" y="${detailsTop}" width="${CONTENT_WIDTH}" height="${detailsBottom - detailsTop}" rx="12" fill="${PALETTE.background}"/>
+    ${[...firstRow, ...secondRow].map((entry) => entry.markup).join('')}
+    ${notesHeight ? `<rect x="${MARGIN}" y="${notesTop}" width="${CONTENT_WIDTH}" height="${notesHeight}" rx="12" fill="${PALETTE.background}"/>
+      ${notes.map((line, index) => text(line, fieldX, notesTop + 25 + index * NOTE_LINE_HEIGHT, 19, CONTENT_WIDTH - 44,
+        { color: PALETTE.muted })).join('')}` : ''}
+  </g>`;
 
-  let noteOffset = 0;
-  while (noteOffset < notes.length) {
-    const lineCount = Math.floor((CONTENT_BOTTOM - currentY - 14) / NOTE_LINE_HEIGHT);
-    if (lineCount < 1) {
-      nextPage();
-      continue;
-    }
-    const lines = notes.slice(noteOffset, noteOffset + lineCount);
-    const noteHeight = lines.length * NOTE_LINE_HEIGHT + 14;
-    add(`<rect x="${MARGIN}" y="${currentY}" width="${CONTENT_WIDTH}" height="${noteHeight}" rx="12" fill="${PALETTE.background}"/>
-      ${lines.map((line, index) => text(line, fieldX, currentY + 25 + index * NOTE_LINE_HEIGHT, 19, CONTENT_WIDTH - 44,
-        { color: PALETTE.muted })).join('')}`);
-    noteOffset += lines.length;
-    currentY += noteHeight + PANEL_GAP;
+  const meals = groups.map((meal) => ({ meal, sections: mealSections(meal) }));
+  const mealRows = [];
+  for (let i = 0; i < meals.length; i += 2) {
+    const entries = meals.slice(i, i + 2);
+    mealRows.push({ entries, height: Math.max(...entries.map(({ sections }) => mealHeight(sections))) });
+  }
+  const naturalMenuHeight = mealRows.reduce((height, row) => height + row.height, 0) + (mealRows.length - 1) * PANEL_GAP;
+  const dishes = meals.flatMap(({ meal, sections }) =>
+    sections.flatMap((section) => section.items.map((item) => ({ meal, section, item }))));
+  let menuMarkup: string;
+  if (!dishes.length) {
+    menuMarkup = text(TA.summary.noFoodSelectedInOrder, MARGIN, menuTop + 29, 21, CONTENT_WIDTH, { color: PALETTE.muted });
+  } else if (menuTop + naturalMenuHeight > CONTENT_BOTTOM) {
+    menuMarkup = renderCompactMenu(dishes, menuTop, prefix, images);
+  } else {
+    let y = menuTop;
+    menuMarkup = mealRows.map(({ entries, height }, row) => {
+      const width = entries.length === 1 ? CONTENT_WIDTH : (CONTENT_WIDTH - COLUMN_GAP) / 2;
+      const markup = entries.map(({ meal, sections }, col) =>
+        renderMeal(meal.categoryNameTa, sections, MARGIN + col * (width + COLUMN_GAP), y, width,
+          `${prefix}-${row}-${col}`, images)).join('');
+      y += height + PANEL_GAP;
+      return markup;
+    }).join('');
   }
 
-  for (let i = 0; i < groups.length; i += 2) {
-    const meals = groups.slice(i, i + 2);
-    const remaining = meals.map(mealSections);
-    const cardWidth = meals.length === 1 ? CONTENT_WIDTH : (CONTENT_WIDTH - COLUMN_GAP) / 2;
-    while (remaining.some((sections) => sections.length)) {
-      const cards = meals.flatMap((meal, col) => {
-        const sections = takeMealSections(remaining[col], CONTENT_BOTTOM - currentY);
-        if (!sections.length) return [];
-        const x = MARGIN + col * (cardWidth + COLUMN_GAP);
-        return [renderMeal(meal.categoryNameTa, sections, x, currentY, cardWidth, `${prefix}-${panels.length}-${i + col}`, images)];
-      });
-      cards.forEach((card) => add(card.markup));
-      if (remaining.some((sections) => sections.length)) {
-        nextPage();
-      } else {
-        currentY += Math.max(...cards.map((card) => card.height)) + PANEL_GAP;
-      }
-    }
-  }
+  const titleId = `${prefix}-title`;
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}"
+    font-family="${FONT_FAMILY}" xml:lang="ta" role="img" aria-labelledby="${titleId}" data-sheet-page="">
+    <title id="${titleId}">${escapeMarkup(accessibleTitle)}</title>
+    <image data-sheet-letterhead="" href="${escapeMarkup(letterhead)}" width="${WIDTH}" height="${HEIGHT}"/>
+    ${text(title, MARGIN, CONTENT_TOP + 35, 35, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
+    ${text(orderRef, WIDTH - MARGIN, CONTENT_TOP + 70, 19, CONTENT_WIDTH / 2, { color: PALETTE.muted, end: true })}
+    ${serviceLabel ? `<g data-sheet-service="${service?.type}">
+      <rect x="${badgeX}" y="${CONTENT_TOP + 7}" width="${badgeWidth}" height="37" rx="10" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
+      ${text(serviceLabel, badgeX + 18, CONTENT_TOP + 33, 21, badgeWidth - 36, { color: badgeInk, bold: true })}
+    </g>` : ''}
+    ${detailsMarkup}
+    ${menuMarkup}
+    ${text(`${TA.summary.totalItemsLabel} ${dishes.length}`, WIDTH - MARGIN, FOOTER_BASELINE, 19,
+      CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true, end: true })}
+  </svg>`;
 
-  const dishCount = groups.reduce((total, group) => total + group.items.length, 0);
-  if (!dishCount) {
-    if (currentY + 36 > CONTENT_BOTTOM) nextPage();
-    add(text(TA.summary.noFoodSelectedInOrder, MARGIN, currentY + 29, 21, CONTENT_WIDTH, { color: PALETTE.muted }));
-  }
-
-  const pages = panels.map((body, index) => {
-    const titleId = `${prefix}-title-${index + 1}`;
-    const firstPage = index === 0;
-    const headingBaseline = CONTENT_TOP + 35;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}"
-      font-family="${FONT_FAMILY}" xml:lang="ta" role="img" aria-labelledby="${titleId}" data-sheet-page="">
-      <title id="${titleId}">${escapeMarkup(accessibleTitle)}</title>
-      <image data-sheet-letterhead="" href="${escapeMarkup(letterhead)}" width="${WIDTH}" height="${HEIGHT}"/>
-      ${text(title, MARGIN, headingBaseline, firstPage ? 35 : 28, CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true })}
-      ${text(orderRef, WIDTH - MARGIN, firstPage ? CONTENT_TOP + 70 : headingBaseline,
-        19, CONTENT_WIDTH / 2, { color: PALETTE.muted, end: true })}
-      ${firstPage && serviceLabel ? `<g data-sheet-service="${service?.type}">
-        <rect x="${badgeX}" y="${CONTENT_TOP + 7}" width="${badgeWidth}" height="37" rx="10" fill="${badgeBackground}" stroke="${badgeInk}" stroke-width="1.4"/>
-        ${text(serviceLabel, badgeX + 18, CONTENT_TOP + 33, 21, badgeWidth - 36, { color: badgeInk, bold: true })}
-      </g>` : ''}
-      ${body.join('')}
-      ${panels.length > 1 ? text(`${index + 1} / ${panels.length}`, MARGIN, FOOTER_BASELINE, 18, CONTENT_WIDTH / 2,
-        { color: PALETTE.muted }) : ''}
-      ${index === panels.length - 1 ? text(`${TA.summary.totalItemsLabel} ${dishCount}`, WIDTH - MARGIN, FOOTER_BASELINE, 19,
-        CONTENT_WIDTH / 2, { color: PALETTE.blue, bold: true, end: true }) : ''}
-    </svg>`;
-  });
-
-  return { pages, markup: pages.join(''), width: WIDTH, height: HEIGHT };
+  return { markup, width: WIDTH, height: HEIGHT };
 }
